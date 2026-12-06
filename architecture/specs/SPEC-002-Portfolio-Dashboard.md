@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Approved (2026-12-06, Portfolio Owner) |
 | Date | 2026-12-06 |
 | Decider | Portfolio Owner (the user) |
 | Consulted | Systems Architect (this spec), Lead (pre-made decisions in §1.4) |

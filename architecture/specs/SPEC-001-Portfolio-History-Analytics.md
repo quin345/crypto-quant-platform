@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Approved (2026-12-06, Portfolio Owner) |
 | Date | 2026-12-03 |
 | Decider | Portfolio Owner (the user) |
 | Consulted | Systems Architect (design review), Data Engineering (schema principles) |
