@@ -1,0 +1,25 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "price": "60000.00",
+   "symbol": "BTCUSDT"
+  },
+  {
+   "price": "3000.00",
+   "symbol": "ETHUSDT"
+  },
+  {
+   "price": "600.00",
+   "symbol": "BNBUSDT"
+  },
+  {
+   "price": "0.9998",
+   "symbol": "USDCUSDT"
+  }
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/api/v3/ticker/price",
+ "status": 200
+}

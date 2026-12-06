@@ -1,0 +1,17 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "asset": "USDT",
+   "btcValuation": "0",
+   "free": "50",
+   "freeze": "0",
+   "locked": "0",
+   "withdrawing": "0"
+  }
+ ],
+ "headers": {},
+ "method": "POST",
+ "path": "/sapi/v1/asset/get-funding-asset",
+ "status": 200
+}

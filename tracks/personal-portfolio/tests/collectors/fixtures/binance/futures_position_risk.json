@@ -1,0 +1,20 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "entryPrice": "60000",
+   "liquidationPrice": "0",
+   "marginAsset": "USDT",
+   "markPrice": "58250",
+   "notional": "116.5",
+   "positionAmt": "0.002",
+   "positionSide": "BOTH",
+   "symbol": "BTCUSDT",
+   "unRealizedProfit": "-3.5"
+  }
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/fapi/v3/positionRisk",
+ "status": 200
+}

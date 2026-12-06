@@ -1,0 +1,9 @@
+[
+ {
+  "match": {
+   "method": "eth_getLogs"
+  },
+  "status": 403,
+  "text": "Forbidden"
+ }
+]

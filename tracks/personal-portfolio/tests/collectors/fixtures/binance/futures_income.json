@@ -1,0 +1,29 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "asset": "USDT",
+   "income": "-0.0123",
+   "incomeType": "FUNDING_FEE",
+   "info": "",
+   "symbol": "BTCUSDT",
+   "time": 1764547200000,
+   "tradeId": "",
+   "tranId": 9001
+  },
+  {
+   "asset": "USDT",
+   "income": "1.5",
+   "incomeType": "SOME_NEW_TYPE",
+   "info": "",
+   "symbol": "",
+   "time": 1764547201000,
+   "tradeId": "",
+   "tranId": 9002
+  }
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/fapi/v1/income",
+ "status": 200
+}

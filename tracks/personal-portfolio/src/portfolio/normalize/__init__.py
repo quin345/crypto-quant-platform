@@ -1,0 +1,39 @@
+"""normalize_records: raw records -> NormalizedBatch (SPEC-002 section 5.3.2). Pure."""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from itertools import groupby
+
+from portfolio.normalize.common import NORMALIZER_VERSION, Bad, Out, coverage_row, count_rows, load_body
+from portfolio.types import AppConfig, NormalizedBatch, RawRecord
+
+__all__ = ["NORMALIZER_VERSION", "normalize_records"]
+
+
+def normalize_records(records: Iterable[RawRecord], cfg: AppConfig) -> NormalizedBatch:
+    """Exactly one CoverageRow per RawRecord. May consume records of several runs; per-run logic
+    (LD shadow, token metadata) groups by run_id. Output order: (run_id, source, seq)."""
+    from portfolio.normalize.binance import flex_assets_ok, normalize_binance
+    from portfolio.normalize.onchain import build_meta, normalize_rpc
+
+    recs = sorted(records, key=lambda r: (r.run_id, r.source, r.seq))
+    out = Out()
+    for run_id, grp in groupby(recs, key=lambda r: r.run_id):
+        run = list(grp)
+        flex = flex_assets_ok(run)
+        meta = build_meta(run)
+        for rec in run:
+            rows, err = 0, None
+            if rec.status == "ok":
+                try:
+                    body = load_body(rec)
+                    rows = count_rows(body)
+                    if rec.source in ("binance_signed", "binance_public"):
+                        normalize_binance(rec, body, out, flex)
+                    elif rec.source == "rpc":
+                        rows = normalize_rpc(rec, body, cfg, meta, out)
+                except Bad as exc:
+                    err = f"unparsable body: {exc}"[:200]
+                    out.issue(rec, "warn", err)
+            out.coverage.append(coverage_row(rec, rows, err))
+    return out.batch()

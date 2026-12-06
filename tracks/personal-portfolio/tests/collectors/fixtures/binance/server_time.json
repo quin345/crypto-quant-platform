@@ -1,0 +1,10 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": {
+  "serverTime": 1764547200000
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/api/v3/time",
+ "status": 200
+}

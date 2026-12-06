@@ -1,0 +1,18 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": {
+  "assets": [
+   {
+    "asset": "USDT",
+    "marginBalance": "196.5",
+    "unrealizedProfit": "-3.5",
+    "walletBalance": "200.0"
+   }
+  ],
+  "positions": []
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/fapi/v3/account",
+ "status": 200
+}

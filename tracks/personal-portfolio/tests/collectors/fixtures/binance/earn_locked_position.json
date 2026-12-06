@@ -1,0 +1,19 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": {
+  "rows": [
+   {
+    "amount": "1.5",
+    "asset": "BNB",
+    "duration": "30",
+    "positionId": 1,
+    "status": "HOLDING"
+   }
+  ],
+  "total": 1
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/simple-earn/locked/position",
+ "status": 200
+}

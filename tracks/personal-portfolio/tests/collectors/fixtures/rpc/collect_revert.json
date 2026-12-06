@@ -1,0 +1,18 @@
+[
+ {
+  "match": {
+   "data_prefix": "0xfc6f7865",
+   "method": "eth_call",
+   "to": "0x46a15b0b27311cedf172ab29e4f4766fbe7f4364"
+  },
+  "response": {
+   "error": {
+    "code": 3,
+    "message": "execution reverted"
+   },
+   "id": 1,
+   "jsonrpc": "2.0"
+  },
+  "status": 200
+ }
+]

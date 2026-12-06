@@ -1,0 +1,22 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "commission": "0.0005",
+   "commissionAsset": "BNB",
+   "id": 28457,
+   "isBuyer": true,
+   "isMaker": false,
+   "orderId": 100234,
+   "price": "60000.00",
+   "qty": "0.01",
+   "quoteQty": "600.00",
+   "symbol": "BTCUSDT",
+   "time": 1764547200000
+  }
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/api/v3/myTrades",
+ "status": 200
+}

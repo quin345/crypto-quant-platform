@@ -1,0 +1,26 @@
+[
+ {
+  "match": {
+   "method": "eth_getBalance"
+  },
+  "response": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x14d1120d7b160000"
+  },
+  "status": 200
+ },
+ {
+  "match": {
+   "data_prefix": "0x70a08231",
+   "method": "eth_call",
+   "to": "0x55d398326f99059ff775485246999027b3197955"
+  },
+  "response": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x0000000000000000000000000000000000000000000000056bc75e2d63100000"
+  },
+  "status": 200
+ }
+]

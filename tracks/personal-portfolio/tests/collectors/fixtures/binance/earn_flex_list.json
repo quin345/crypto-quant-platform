@@ -1,0 +1,21 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": {
+  "rows": [
+   {
+    "asset": "USDT",
+    "canPurchase": true,
+    "latestAnnualPercentageRate": "0.0475",
+    "productId": "USDT001",
+    "tierAnnualPercentageRate": {
+     "0-200USDT": "0.05"
+    }
+   }
+  ],
+  "total": 1
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/simple-earn/flexible/list",
+ "status": 200
+}

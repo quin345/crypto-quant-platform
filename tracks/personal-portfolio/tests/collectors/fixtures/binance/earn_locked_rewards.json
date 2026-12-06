@@ -1,0 +1,19 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": {
+  "rows": [
+   {
+    "amount": "0.0004",
+    "asset": "BNB",
+    "lockPeriod": "30",
+    "positionId": "1",
+    "time": 1764547200000
+   }
+  ],
+  "total": 1
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/simple-earn/locked/history/rewardsRecord",
+ "status": 200
+}

@@ -1,0 +1,20 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "address": "0xabc...",
+   "amount": "0.5",
+   "coin": "ETH",
+   "id": "d1",
+   "insertTime": 1764547200000,
+   "network": "ETH",
+   "status": 1,
+   "txId": "0xdef...",
+   "walletType": 0
+  }
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/capital/deposit/hisrec",
+ "status": 200
+}

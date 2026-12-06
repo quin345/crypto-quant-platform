@@ -1,0 +1,13 @@
+[
+ {
+  "headers": {
+   "Retry-After": "1"
+  },
+  "match": {
+   "method": "eth_blockNumber"
+  },
+  "status": 429,
+  "text": "Too Many Requests",
+  "times": 1
+ }
+]

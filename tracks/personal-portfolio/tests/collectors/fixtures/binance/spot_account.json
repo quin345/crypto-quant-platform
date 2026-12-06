@@ -1,0 +1,26 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": {
+  "balances": [
+   {
+    "asset": "BTC",
+    "free": "0.01000000",
+    "locked": "0.00000000"
+   },
+   {
+    "asset": "LDUSDT",
+    "free": "100.0",
+    "locked": "0"
+   },
+   {
+    "asset": "LDO",
+    "free": "5",
+    "locked": "0"
+   }
+  ]
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/api/v3/account",
+ "status": 200
+}

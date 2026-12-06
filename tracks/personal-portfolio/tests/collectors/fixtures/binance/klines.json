@@ -1,0 +1,23 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  [
+   1764547200000,
+   "2990",
+   "3010",
+   "2980",
+   "3000.5",
+   "1000",
+   1764633599999,
+   "0",
+   1,
+   "0",
+   "0",
+   "0"
+  ]
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/api/v3/klines",
+ "status": 200
+}

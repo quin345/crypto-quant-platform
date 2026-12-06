@@ -1,0 +1,22 @@
+{
+ "_note": "from memory; VERIFY (synthetic fixture, no real data)",
+ "body": [
+  {
+   "address": "0x123...",
+   "amount": "100",
+   "applyTime": "2025-12-02 10:00:00",
+   "coin": "USDT",
+   "completeTime": "2025-12-02 10:05:00",
+   "id": "w1",
+   "network": "BSC",
+   "status": 6,
+   "transactionFee": "1",
+   "txId": "0x456...",
+   "walletType": 0
+  }
+ ],
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/capital/withdraw/history",
+ "status": 200
+}

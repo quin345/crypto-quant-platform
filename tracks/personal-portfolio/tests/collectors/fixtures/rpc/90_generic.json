@@ -1,0 +1,48 @@
+[
+ {
+  "match": {
+   "method": "eth_blockNumber"
+  },
+  "response": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x2faf080"
+  },
+  "status": 200
+ },
+ {
+  "match": {
+   "data_prefix": "0x70a08231",
+   "method": "eth_call"
+  },
+  "response": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "status": 200
+ },
+ {
+  "match": {
+   "data_prefix": "0x313ce567",
+   "method": "eth_call"
+  },
+  "response": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x0000000000000000000000000000000000000000000000000000000000000012"
+  },
+  "status": 200
+ },
+ {
+  "match": {
+   "method": "eth_getStorageAt"
+  },
+  "response": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "status": 200
+ }
+]

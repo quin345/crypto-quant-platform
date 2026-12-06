@@ -1,0 +1,69 @@
+schema_version = 1
+
+[general]
+mask_addresses = true
+concentration_warn_share = 0.40
+custody_warn_share = 0.60
+low_base_usd = 25.0
+stale_after_hours = 24.0
+dust_usd = 1.0
+top_assets_in_chart = 8
+dashboard_filename = "dashboard.html"
+
+[pricing]
+public_base_url = "https://api.binance.com"
+quote = "USDT"
+usdt_usd_symbols = ["USDTUSD"]
+stablecoins = ["USDT", "USDC", "FDUSD", "DAI", "TUSD", "USDP", "USD1", "USDE", "PYUSD"]
+
+[binance]
+enabled = true
+spot_base_url = "https://api.binance.com"
+futures_base_url = "https://fapi.binance.com"
+recv_window_ms = 5000
+min_interval_ms = 250
+max_retries = 5
+timeout_s = 20.0
+history_lookback_days = 90
+max_pages_per_window = 20
+spot_trade_quotes = ["USDT", "USDC", "FDUSD", "BTC", "BNB"]
+spot_trade_symbols_extra = []
+spot_trades_max_symbols = 40
+spot_trades_max_pages = 3
+futures_enabled = true
+earn_enabled = true
+
+[binance.window_days]          # UNVERIFIED maxima; see SPEC-002 §5.12.2
+deposits = 90
+withdrawals = 90
+futures_income = 7
+earn_flexible_rewards = 30
+earn_locked_rewards = 30
+
+[networks.ethereum]
+enabled = true
+
+[networks.base]
+enabled = false
+
+[networks.robinhood]
+discovery_blocks = 200000      # last ~N blocks; chunked by logs_max_block_range
+logs_max_block_range = 30000
+min_interval_ms = 500
+
+[[networks.robinhood.tokens]]
+address = "0x0000000000000000000000000000000000000001"   # placeholder: tokenized stock
+symbol = "COIN"
+decimals = 18
+kind = "tokenized_stock"
+note = "Robinhood Chain stock token; no Binance price"
+
+[[networks.bsc.tokens]]
+address = "0x0000000000000000000000000000000000000002"   # placeholder: unknown airdrop
+kind = "unknown"
+note = "Unsolicited token; do not interact"
+
+[[wallets]]
+label = "main"
+address = "0x0000000000000000000000000000000000000000"   # your public address
+networks = ["ethereum", "bsc", "arbitrum", "robinhood"]
