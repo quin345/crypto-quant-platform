@@ -272,3 +272,11 @@ Corrections found by running the collectors against the Owner's account. Each en
 | Safety gate | Unchanged: no futures-trading exception is needed |
 | Listed contract types | `OPENAIUSDT` is a `TRADIFI_PERPETUAL` (Pre-IPO) in `GET /fapi/v1/exchangeInfo`, not a spot or margin pair |
 | Snapshot completeness | In Portfolio Margin mode the futures requirement is the `papi` positionRisk row |
+
+### 2026-12-14, first live wallet run (EVM through Etherscan V2, Solana through the public RPC)
+
+| Item | Result |
+|---|---|
+| Etherscan key on the free plan | Verified per chain: Ethereum, Arbitrum and Polygon work; BNB Chain, Base and Optimism are refused ("Free API access is not supported for this chain"). Recorded as `UNSUPPORTED` rows, not as errors |
+| Solana `getTransaction` | Corrected: the wallet had a version-1 transaction; the node refused it with -32015 until `maxSupportedTransactionVersion` was 1. The setting is a maximum, so legacy and v0 still work. The constant is now 1 |
+| Result | 52 wallet legs (46 Solana, 6 Ethereum): swaps inferred, network fees, SOL and SPL transfers, native and internal-call transfers; Arbitrum history empty; BNB Chain history unavailable on the free plan |

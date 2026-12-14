@@ -234,7 +234,7 @@ def test_two_pages_of_signatures_then_resume_skips_known(kit, monkeypatch):
     assert all(c["params"][1]["limit"] == 2 for c in sig_calls)
     tx_calls = [c for c in t.calls if c["method"] == "getTransaction"]
     assert [c["params"][0] for c in tx_calls] == sigs
-    assert tx_calls[0]["params"][1] == {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+    assert tx_calls[0]["params"][1] == {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1,
                                         "commitment": "finalized"}
     assert known_signatures(sink.records) == set(sigs)
     # one raw record per transaction; summaries cover wallet x phase

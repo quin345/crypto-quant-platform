@@ -24,6 +24,8 @@ _LONG_TOKEN = re.compile(r"[A-Za-z0-9_-]{20,}")
 KEY_QUERY_PARAM = "api-key"
 
 
+MAX_TX_VERSION = 1     # highest transaction version the node should return (legacy, v0, v1)
+
 class SolanaRpcClient:
     def __init__(self, rpc_url: str, api_key: str | None, http: HttpClient) -> None:
         self._http = http
@@ -86,7 +88,8 @@ class SolanaRpcClient:
         return self.call("getSignaturesForAddress", [address, cfg])
 
     def get_transaction(self, signature: str) -> RpcResult:
-        # VERIFY: encoding jsonParsed, maxSupportedTransactionVersion 0 (v0 txs fail otherwise).
+        # encoding jsonParsed; maxSupportedTransactionVersion is a MAXIMUM. Verified live 2026-12-14: a wallet had a
+        # version-1 transaction and the node refused it with -32015 until the limit was 1 (v0 and legacy still work).
         return self.call("getTransaction", [signature, {
-            "encoding": "jsonParsed", "maxSupportedTransactionVersion": 0,
+            "encoding": "jsonParsed", "maxSupportedTransactionVersion": MAX_TX_VERSION,
             "commitment": "finalized"}])
