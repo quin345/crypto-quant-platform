@@ -233,3 +233,17 @@ def test_logs_never_contain_secrets(kit, caplog):
     low = caplog.text.lower()
     assert kit.SECRET.lower() not in low and kit.API_KEY.lower() not in low and "signature=" not in low
     assert kit.WALLET not in caplog.text
+
+
+def test_auth_failure_on_futures_host_does_not_block_spot_host(kit):
+    t = kit.FakeTransport(binance_overrides={
+        ("GET", "/fapi/v3/account"): lambda q, n: (401, {}, {"code": -2015, "msg": "Invalid API-key, IP, or permissions"}),
+        ("GET", "/api/v3/account"): lambda q, n: (200, {}, {"balances": []})})
+    c, _ = mk_client(kit, t)
+    fut = c.signed_request("GET", "https://fapi.binance.com", "/fapi/v3/account", {})
+    assert fut.status == "error" and fut.error.startswith("auth failed")
+    again = c.signed_request("GET", "https://fapi.binance.com", "/fapi/v1/income", {})
+    assert again.status == "skipped" and again.error.startswith("auth failed")       # futures stays blocked
+    spot = c.signed_request("GET", "https://api.binance.com", "/api/v3/account", {})
+    assert spot.status == "ok"                                                         # spot is not
+    assert c.auth_error_for("https://fapi.binance.com") and c.auth_error_for("https://api.binance.com") is None

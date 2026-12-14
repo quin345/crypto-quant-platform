@@ -109,7 +109,7 @@ class _Run:
             return self.client.ban_error
         if not self.client.has_credentials:
             return "no credentials"
-        return self.client.auth_error
+        return self.client.auth_error   # any host refused; per-host blocking is in BinanceClient.signed_request
 
     def horizon_start_ms(self) -> int:
         hs = self.hist.history_start

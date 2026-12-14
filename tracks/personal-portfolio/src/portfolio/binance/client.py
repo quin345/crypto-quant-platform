@@ -83,11 +83,22 @@ class BinanceClient:
         self._sleep = sleep
         self.offset_ms = 0
         self.ban_error: str | None = None     # set on HTTP 418; blocks everything afterwards
-        self.auth_error: str | None = None    # set on auth failure; blocks signed requests
+        # Auth failures: a refusal on the spot/sapi host (bad key, IP not allowed) blocks every signed call; a refusal on
+        # the futures host only (key without the Futures permission) blocks futures calls and must not stop spot,
+        # wallet and earn history. Key '*' = global.
+        self._auth_errors: dict[str, str] = {}
 
     @property
     def has_credentials(self) -> bool:
         return self._creds is not None
+
+    @property
+    def auth_error(self) -> str | None:
+        """The first recorded auth failure on any host, or None (kept for callers that ask 'is any host refused')."""
+        return next(iter(self._auth_errors.values()), None)
+
+    def auth_error_for(self, base_url: str) -> str | None:
+        return self._auth_errors.get("*") or self._auth_errors.get(base_url.rstrip("/"))
 
     # ------------------------------------------------------------------ helpers
     def _throttle(self, resp: HttpResponse) -> None:
@@ -182,8 +193,9 @@ class BinanceClient:
             return ApiResult("skipped", None, None, self.ban_error, path)
         if self._creds is None:
             return ApiResult("skipped", None, None, "no credentials", path)
-        if self.auth_error:
-            return ApiResult("skipped", None, None, self.auth_error, path)
+        refused = self._auth_errors.get("*") or self._auth_errors.get(base_url.rstrip("/"))
+        if refused:
+            return ApiResult("skipped", None, None, refused, path)
         res = self._signed_once(method, base_url, path, params)
         if res.http_status == 404 and fallback_path:
             path = fallback_path
@@ -195,5 +207,7 @@ class BinanceClient:
                 res = self._signed_once(method, base_url, path, params)
         if res.status == "error" and res.code in AUTH_CODES and res.error and \
                 res.error.startswith("auth failed"):
-            self.auth_error = res.error
+            host = base_url.rstrip("/")
+            is_spot = host == self._cfg.spot_base_url.rstrip("/")
+            self._auth_errors["*" if is_spot else host] = res.error
         return res
