@@ -5,6 +5,7 @@ Neither, nor timestamps/signatures, is ever returned in an ApiResult or logged.
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import hmac
 import json
@@ -101,6 +102,17 @@ class BinanceClient:
             log.info("binance weight %d near limit; sleeping %.1fs", used, wait)
             self._sleep(wait)
 
+    def _scrub(self, resp: HttpResponse) -> HttpResponse:
+        """Defence in depth (SPEC-003 A4): a response that echoes the key or secret never reaches a
+        raw record, an error text or a log."""
+        if self._creds is None:
+            return resp
+        text = resp.text
+        for secret in (self._creds.api_key, self._creds.api_secret):
+            if secret and secret in text:
+                text = text.replace(secret, "REDACTED")
+        return resp if text is resp.text else dataclasses.replace(resp, text=text)
+
     def _classify(self, resp: HttpResponse, path: str, *, signed: bool) -> ApiResult:
         if resp.status == 200:
             return ApiResult("ok", 200, resp.text, None, path)
@@ -126,7 +138,7 @@ class BinanceClient:
         except HttpTransportError as exc:
             return ApiResult("error", None, None, f"transport error: {str(exc)[:160]}", path)
         self._throttle(resp)
-        return self._classify(resp, path, signed=signed)
+        return self._classify(self._scrub(resp), path, signed=signed)
 
     # ------------------------------------------------------------------ public API
     def public_request(self, base_url: str, path: str, params: Mapping[str, Any],

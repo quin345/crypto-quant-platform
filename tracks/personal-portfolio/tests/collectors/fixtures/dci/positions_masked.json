@@ -1,0 +1,68 @@
+{
+ "_note": "synthetic and masked: field names from Axioma admin_app/dual_positions.py, values invented",
+ "method": "GET",
+ "path": "/sapi/v1/dci/product/positions",
+ "status": 200,
+ "headers": {},
+ "body": {
+  "total": 3,
+  "list": [
+   {
+    "id": "900000001",
+    "orderId": "900000101",
+    "investCoin": "USDT",
+    "exercisedCoin": "BTC",
+    "optionType": "CALL",
+    "strikePrice": "70000",
+    "subscriptionAmount": "100",
+    "apr": "1.2",
+    "duration": 3,
+    "subscriptionTime": 1764000000000,
+    "purchaseEndTime": 1764000000000,
+    "settleDate": 1764259200000,
+    "purchaseStatus": "SETTLED",
+    "isExercised": false,
+    "settlePrice": "68000.5",
+    "settleAsset": "USDT",
+    "settleAmount": "100.3288",
+    "autoCompoundPlan": "NONE"
+   },
+   {
+    "id": "900000002",
+    "orderId": "900000102",
+    "investCoin": "USDT",
+    "exercisedCoin": "ETH",
+    "optionType": "PUT",
+    "strikePrice": "3000",
+    "subscriptionAmount": "60",
+    "apr": "0.9",
+    "duration": 1,
+    "subscriptionTime": 1764100000000,
+    "purchaseEndTime": 1764100000000,
+    "settleDate": 1764201600000,
+    "purchaseStatus": "SETTLED",
+    "isExercised": true,
+    "settlePrice": "2950",
+    "settleAsset": "ETH",
+    "settleAmount": "0.0203389",
+    "autoCompoundPlan": "NONE"
+   },
+   {
+    "id": "900000003",
+    "orderId": "900000103",
+    "investCoin": "BTC",
+    "exercisedCoin": "USDT",
+    "optionType": "CALL",
+    "strikePrice": "72000",
+    "subscriptionAmount": "0.01",
+    "apr": "0.8",
+    "duration": 7,
+    "subscriptionTime": 1764500000000,
+    "purchaseEndTime": 1764500000000,
+    "settleDate": 1765100000000,
+    "purchaseStatus": "PURCHASE_SUCCESS",
+    "autoCompoundPlan": "NONE"
+   }
+  ]
+ }
+}

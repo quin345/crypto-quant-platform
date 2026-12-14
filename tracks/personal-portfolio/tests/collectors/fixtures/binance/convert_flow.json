@@ -1,0 +1,14 @@
+{
+ "_note": "synthetic, from memory; VERIFY (no real data)",
+ "body": {
+  "endTime": 0,
+  "limit": 1000,
+  "list": [],
+  "moreData": false,
+  "startTime": 0
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/convert/tradeFlow",
+ "status": 200
+}

@@ -60,7 +60,8 @@ def test_expected_endpoints_present(pipeline):
     assert eps["rpc:eip1967_check"] == 1       # only USDT has a balance > 0
     flex = [r for r in sink.records if r.endpoint.endswith("flexible/history/rewardsRecord")]
     assert {r.scope for r in flex} == {"flexible:BONUS", "flexible:REALTIME", "flexible:REWARDS"}
-    assert {r.scope for r in sink.by(endpoint="GET /api/v3/myTrades")} == {"BTC/USDT", "BNB/USDT"}
+    # SPEC-003: symbols also come from assets seen in history; held+listed pairs are still planned
+    assert {"BTC/USDT", "BNB/USDT"} <= {r.scope for r in sink.by(endpoint="GET /api/v3/myTrades")}
     assert [r.scope for r in sink.by(endpoint="GET /api/v3/klines")] == ["ETHUSDT"]
 
 

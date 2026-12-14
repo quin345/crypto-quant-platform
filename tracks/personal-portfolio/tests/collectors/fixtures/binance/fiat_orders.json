@@ -1,0 +1,14 @@
+{
+ "_note": "synthetic, from memory; VERIFY (no real data)",
+ "body": {
+  "code": "000000",
+  "data": [],
+  "message": "success",
+  "success": true,
+  "total": 0
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/fiat/orders",
+ "status": 200
+}

@@ -6,12 +6,16 @@ import logging
 import re
 import tomllib
 from collections.abc import Mapping
+from datetime import datetime
 from typing import Any
 
 from portfolio.defaults import DEFAULT_NETWORKS, DEFAULT_WINDOW_DAYS
 from portfolio.types import (
-    AppConfig, BinanceConfig, ConfigError, GeneralConfig, LpManagerConfig, NetworkConfig,
+    AppConfig, BinanceConfig, BinanceHistoryConfig, ConfigError, GeneralConfig, LpManagerConfig, NetworkConfig,
     Paths, PricingConfig, TokenConfig, TokenKind, WalletConfig,
+)
+from portfolio.types import (
+    HISTORY_OPTIONAL_PRODUCTS, HISTORY_PAGE_SIZES, HISTORY_PRODUCTS, HISTORY_WINDOW_DAYS,
 )
 
 log = logging.getLogger("portfolio.config")
@@ -28,7 +32,12 @@ _PRICING_KEYS = {"public_base_url", "quote", "usdt_usd_symbols", "stablecoins"}
 _BINANCE_KEYS = {"enabled", "spot_base_url", "futures_base_url", "recv_window_ms", "min_interval_ms",
                  "max_retries", "timeout_s", "history_lookback_days", "window_days",
                  "max_pages_per_window", "spot_trade_quotes", "spot_trade_symbols_extra",
-                 "spot_trades_max_symbols", "spot_trades_max_pages", "futures_enabled", "earn_enabled"}
+                 "spot_trades_max_symbols", "spot_trades_max_pages", "futures_enabled", "earn_enabled",
+                 "history"}
+_HISTORY_KEYS = {"history_start", "empty_windows_to_stop", "max_lookback_days", "request_budget",
+                 "products", "optional_products", "window_days", "page_sizes", "transfer_types",
+                 "discover_from_history", "probe_delisted", "futures_symbols_extra",
+                 "margin_symbols", "gate_extra_forbidden", "gate_require_ip_restrict"}
 _NETWORK_KEYS = {"enabled", "chain_id", "rpc_url", "native_symbol", "native_price_symbol",
                  "min_interval_ms", "max_retries", "timeout_s", "logs_max_block_range",
                  "discovery_blocks", "check_proxies", "tokens", "lp_managers"}
@@ -137,6 +146,67 @@ def _pricing(t: Mapping[str, Any]) -> PricingConfig:
     )
 
 
+_HISTORY_START_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _int_map(t: Mapping[str, Any], key: str, defaults: Mapping[str, int], hi: int | None,
+             where: str) -> dict[str, int]:
+    raw = _table(t.get(key, {}), f"{where}.{key}")
+    _only(raw, set(defaults), f"{where}.{key}")
+    out = dict(defaults)
+    for k in raw:
+        out[k] = _get(raw, k, int, _REQ, f"{where}.{key}")
+        _range(out[k], 1, hi, k, f"{where}.{key}")
+    return out
+
+
+def _choice_list(t: Mapping[str, Any], key: str, default: tuple[str, ...], allowed: tuple[str, ...],
+                 where: str) -> tuple[str, ...]:
+    v = tuple(x.lower() for x in _str_list(t, key, default, where))
+    bad = sorted(set(v) - set(allowed))
+    if bad:
+        raise _fail(where, f"{key}: unknown product(s) {', '.join(bad)}; allowed: {', '.join(allowed)}")
+    return v
+
+
+def _history(t: Mapping[str, Any]) -> BinanceHistoryConfig:
+    """[binance.history] (SPEC-003 WP-D). All windows/limits are UNVERIFIED (VERIFY)."""
+    w = "[binance.history]"
+    _only(t, _HISTORY_KEYS, w)
+    start = _get(t, "history_start", str, None, w)
+    if start is not None:
+        start = start.strip() or None
+    if start is not None:
+        try:
+            if not _HISTORY_START_RE.match(start):
+                raise ValueError
+            datetime.strptime(start, "%Y-%m-%d")
+        except ValueError:
+            raise _fail(w, "history_start must be a date YYYY-MM-DD") from None
+    d = BinanceHistoryConfig(
+        history_start=start,
+        empty_windows_to_stop=_get(t, "empty_windows_to_stop", int, 0, w),
+        max_lookback_days=_get(t, "max_lookback_days", int, 3650, w),
+        request_budget=_get(t, "request_budget", int, 5000, w),
+        products=_choice_list(t, "products", HISTORY_PRODUCTS, HISTORY_PRODUCTS, w),
+        optional_products=_choice_list(t, "optional_products", (), HISTORY_OPTIONAL_PRODUCTS, w),
+        window_days=_int_map(t, "window_days", HISTORY_WINDOW_DAYS, 365, w),
+        page_sizes=_int_map(t, "page_sizes", HISTORY_PAGE_SIZES, 5000, w),
+        transfer_types=_str_list(t, "transfer_types", BinanceHistoryConfig().transfer_types, w,
+                                 upper=True),
+        discover_from_history=_get(t, "discover_from_history", bool, True, w),
+        probe_delisted=_get(t, "probe_delisted", bool, True, w),
+        futures_symbols_extra=_str_list(t, "futures_symbols_extra", (), w, upper=True),
+        margin_symbols=_str_list(t, "margin_symbols", (), w, upper=True),
+        gate_extra_forbidden=_str_list(t, "gate_extra_forbidden", (), w),
+        gate_require_ip_restrict=_get(t, "gate_require_ip_restrict", bool, False, w),
+    )
+    _range(d.empty_windows_to_stop, 0, None, "empty_windows_to_stop", w)
+    _range(d.max_lookback_days, 1, 36500, "max_lookback_days", w)
+    _range(d.request_budget, 0, None, "request_budget", w)
+    return d
+
+
 def _binance(t: Mapping[str, Any]) -> BinanceConfig:
     w = "[binance]"
     _only(t, _BINANCE_KEYS, w)
@@ -160,10 +230,11 @@ def _binance(t: Mapping[str, Any]) -> BinanceConfig:
         spot_trade_quotes=_str_list(t, "spot_trade_quotes", ("USDT", "USDC", "FDUSD", "BTC", "BNB"),
                                     w, upper=True),
         spot_trade_symbols_extra=_str_list(t, "spot_trade_symbols_extra", (), w, upper=True),
-        spot_trades_max_symbols=_get(t, "spot_trades_max_symbols", int, 40, w),
-        spot_trades_max_pages=_get(t, "spot_trades_max_pages", int, 3, w),
+        spot_trades_max_symbols=_get(t, "spot_trades_max_symbols", int, 100_000, w),
+        spot_trades_max_pages=_get(t, "spot_trades_max_pages", int, 50, w),
         futures_enabled=_get(t, "futures_enabled", bool, True, w),
         earn_enabled=_get(t, "earn_enabled", bool, True, w),
+        history=_history(_table(t.get("history", {}), "[binance.history]")),
     )
     _range(b.recv_window_ms, 1, 60000, "recv_window_ms", w)
     _range(b.history_lookback_days, 1, 365, "history_lookback_days", w)

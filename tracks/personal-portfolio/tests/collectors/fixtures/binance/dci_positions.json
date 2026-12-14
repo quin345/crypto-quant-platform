@@ -1,0 +1,11 @@
+{
+ "_note": "synthetic, from memory; VERIFY (no real data)",
+ "body": {
+  "list": [],
+  "total": 0
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/dci/product/positions",
+ "status": 200
+}
