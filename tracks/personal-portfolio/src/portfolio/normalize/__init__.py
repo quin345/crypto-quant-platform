@@ -14,6 +14,7 @@ def normalize_records(records: Iterable[RawRecord], cfg: AppConfig) -> Normalize
     """Exactly one CoverageRow per RawRecord. May consume records of several runs; per-run logic
     (LD shadow, token metadata) groups by run_id. Output order: (run_id, source, seq)."""
     from portfolio.normalize.binance import flex_assets_ok, normalize_binance
+    from portfolio.normalize.evm import EvmRun
     from portfolio.normalize.onchain import build_meta, normalize_rpc
 
     recs = sorted(records, key=lambda r: (r.run_id, r.source, r.seq))
@@ -22,6 +23,7 @@ def normalize_records(records: Iterable[RawRecord], cfg: AppConfig) -> Normalize
         run = list(grp)
         flex = flex_assets_ok(run)
         meta = build_meta(run)
+        evm = EvmRun(cfg, out)          # SPEC-003 WP-E: etherscan records, classified at flush
         for rec in run:
             rows, err = 0, None
             if rec.status == "ok":
@@ -32,8 +34,11 @@ def normalize_records(records: Iterable[RawRecord], cfg: AppConfig) -> Normalize
                         normalize_binance(rec, body, out, flex)
                     elif rec.source == "rpc":
                         rows = normalize_rpc(rec, body, cfg, meta, out)
+                    elif rec.source == "etherscan":
+                        rows = evm.add(rec, body)
                 except Bad as exc:
                     err = f"unparsable body: {exc}"[:200]
                     out.issue(rec, "warn", err)
             out.coverage.append(coverage_row(rec, rows, err))
+        evm.flush()
     return out.batch()

@@ -11,7 +11,8 @@ from typing import Any
 
 from portfolio.defaults import DEFAULT_NETWORKS, DEFAULT_WINDOW_DAYS
 from portfolio.types import (
-    AppConfig, BinanceConfig, BinanceHistoryConfig, ConfigError, GeneralConfig, LpManagerConfig, NetworkConfig,
+    AppConfig, BinanceConfig, BinanceHistoryConfig, ConfigError, EvmChain, EvmConfig, GeneralConfig, LpManagerConfig,
+    NetworkConfig,
     Paths, PricingConfig, TokenConfig, TokenKind, WalletConfig,
 )
 from portfolio.types import (
@@ -25,7 +26,7 @@ _KEY_RE = re.compile(r"^[a-z0-9_]+$")
 _ADDR_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _FILE_RE = re.compile(r"^[A-Za-z0-9._-]+\.html$")
 
-_TOP_KEYS = {"schema_version", "general", "pricing", "binance", "networks", "wallets"}
+_TOP_KEYS = {"schema_version", "general", "pricing", "binance", "networks", "wallets", "evm"}
 _GENERAL_KEYS = {"mask_addresses", "concentration_warn_share", "custody_warn_share", "low_base_usd",
                  "stale_after_hours", "dust_usd", "top_assets_in_chart", "dashboard_filename"}
 _PRICING_KEYS = {"public_base_url", "quote", "usdt_usd_symbols", "stablecoins"}
@@ -44,6 +45,16 @@ _NETWORK_KEYS = {"enabled", "chain_id", "rpc_url", "native_symbol", "native_pric
 _TOKEN_KEYS = {"address", "symbol", "decimals", "price_symbol", "kind", "note"}
 _LP_KEYS = {"protocol", "position_manager", "factory", "max_positions"}
 _WALLET_KEYS = {"label", "address", "networks"}
+
+
+# ---- SPEC-003 WP-E: [evm] section keys -------------------------------------------------
+_EVM_KEYS = {"enabled", "base_url", "key_env", "chains", "native_symbols", "rate_per_sec",
+             "max_retries", "timeout_s", "result_cap", "max_requests", "start_block"}
+# VERIFY: native gas token per chain id, used when neither [evm.native_symbols] nor a default
+# [networks.<name>] gives one.
+_NATIVE_BY_CHAIN = {1: "ETH", 10: "ETH", 56: "BNB", 137: "POL", 8453: "ETH", 42161: "ETH",
+                    43114: "AVAX", 59144: "ETH", 534352: "ETH"}
+_ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 def _fail(where: str, msg: str) -> ConfigError:
@@ -402,6 +413,50 @@ def _wallets(raw: Any, networks: dict[str, NetworkConfig], known: set[str]) -> t
     return tuple(wallets)
 
 
+# ---------------------------------------------------------------- [evm] (SPEC-003 WP-E)
+def _evm(t: Mapping[str, Any]) -> EvmConfig:
+    w = "[evm]"
+    _only(t, _EVM_KEYS, w)
+    chains_raw = _table(t.get("chains", {}), "[evm.chains]")
+    natives = _table(t.get("native_symbols", {}), "[evm.native_symbols]")
+    chains: list[EvmChain] = []
+    for name, cid in chains_raw.items():
+        cw = f"[evm.chains].{name}"
+        if not _KEY_RE.match(str(name)):
+            raise _fail("[evm.chains]", f"chain name {name!r} must match ^[a-z0-9_]+$")
+        if isinstance(cid, bool) or not isinstance(cid, int) or cid < 1:
+            raise _fail(cw, "chain id must be a positive integer")
+        native = natives.get(name) or DEFAULT_NETWORKS.get(name, {}).get("native_symbol") \
+            or _NATIVE_BY_CHAIN.get(cid)
+        if not isinstance(native, str) or not native.strip():
+            raise _fail(cw, f"unknown native token: add {name} to [evm.native_symbols]")
+        chains.append(EvmChain(name=name, chain_id=cid, native_symbol=native.strip()))
+    d = EvmConfig()
+    e = EvmConfig(
+        enabled=_get(t, "enabled", bool, d.enabled, w),
+        base_url=_get(t, "base_url", str, d.base_url, w),
+        key_env=_get(t, "key_env", str, d.key_env, w),
+        chains=tuple(chains),
+        rate_per_sec=_get(t, "rate_per_sec", float, d.rate_per_sec, w),
+        max_retries=_get(t, "max_retries", int, d.max_retries, w),
+        timeout_s=_get(t, "timeout_s", float, d.timeout_s, w),
+        result_cap=_get(t, "result_cap", int, d.result_cap, w),
+        max_requests=_get(t, "max_requests", int, d.max_requests, w),
+        start_block=_get(t, "start_block", int, d.start_block, w),
+    )
+    if not _ENV_NAME_RE.match(e.key_env):
+        raise _fail(w, "key_env must be an environment variable name (A-Z, 0-9, _)")
+    if not e.base_url.startswith("https://"):
+        raise _fail(w, "base_url must be an https URL")
+    _range(e.rate_per_sec, 0.01, None, "rate_per_sec", w)
+    _range(e.max_retries, 0, None, "max_retries", w)
+    _range(e.timeout_s, 0.001, None, "timeout_s", w)
+    _range(e.result_cap, 2, None, "result_cap", w)
+    _range(e.max_requests, 0, None, "max_requests", w)
+    _range(e.start_block, 0, None, "start_block", w)
+    return e
+
+
 # ---------------------------------------------------------------- entry points
 def parse_config(text: str) -> AppConfig:
     try:
@@ -419,8 +474,9 @@ def parse_config(text: str) -> AppConfig:
     binance = _binance(_table(doc.get("binance", {}), "[binance]"))
     networks, known = _networks(_table(doc.get("networks", {}), "[networks]"))
     wallets = _wallets(doc.get("wallets", []), networks, known)
+    evm = _evm(_table(doc.get("evm", {}), "[evm]"))
     return AppConfig(schema_version=1, general=general, pricing=pricing, binance=binance,
-                     networks=networks, wallets=wallets)
+                     networks=networks, wallets=wallets, evm=evm)
 
 
 def load_config(paths: Paths) -> AppConfig:

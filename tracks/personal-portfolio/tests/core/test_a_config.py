@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import re
+
 import pytest
 from a_helpers import make_cfg
 
@@ -33,7 +35,10 @@ def test_example_file_identical_to_spec_block():
     if not spec.exists():
         pytest.skip("spec not available")
     text = spec.read_text().split("### 5.7.4")[1].split("```toml\n")[1].split("```")[0]
-    assert EXAMPLE.read_text() == text
+    # SPEC-003 packages append their own delimited sections to the example file.
+    example = re.sub(r"\n# ---- BEGIN SPEC-003 WP-\w.*?# ---- END SPEC-003 WP-\w[^\n]*\n", "",
+                     EXAMPLE.read_text(), flags=re.S)
+    assert example == text
 
 
 def test_minimal_config_defaults():

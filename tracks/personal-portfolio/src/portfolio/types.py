@@ -41,6 +41,7 @@ class Source(StrEnum):
     BINANCE_SIGNED = "binance_signed"
     BINANCE_PUBLIC = "binance_public"
     RPC = "rpc"
+    ETHERSCAN = "etherscan"     # SPEC-003 WP-E (additive)
     SAMPLE = "sample"
 
 class RawStatus(StrEnum):
@@ -298,6 +299,26 @@ class GeneralConfig:
     top_assets_in_chart: int
     dashboard_filename: str
 
+# --- SPEC-003 WP-E (additive): EVM history through the Etherscan V2 multichain API
+@dataclass(frozen=True)
+class EvmChain:
+    name: str                       # [a-z0-9_]+, becomes LedgerLeg.network
+    chain_id: int
+    native_symbol: str              # gas / native value asset of the chain
+
+@dataclass(frozen=True)
+class EvmConfig:
+    enabled: bool = False
+    base_url: str = "https://api.etherscan.io/v2/api"
+    key_env: str = "ETHERSCAN_API_KEY"
+    chains: tuple[EvmChain, ...] = ()
+    rate_per_sec: float = 5.0       # UNVERIFIED free-tier rate
+    max_retries: int = 5
+    timeout_s: float = 20.0
+    result_cap: int = 10000         # UNVERIFIED per-query result cap
+    max_requests: int = 5000        # per run; the rest is SKIPPED
+    start_block: int = 0
+
 @dataclass(frozen=True)
 class AppConfig:
     schema_version: int
@@ -306,6 +327,7 @@ class AppConfig:
     binance: BinanceConfig
     networks: dict[str, NetworkConfig]
     wallets: tuple[WalletConfig, ...]
+    evm: EvmConfig = field(default_factory=EvmConfig)     # SPEC-003 WP-E (additive)
 
 
 # ----------------------------------------------------------------- raw layer
