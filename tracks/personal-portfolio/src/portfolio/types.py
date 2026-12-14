@@ -319,6 +319,33 @@ class EvmConfig:
     max_requests: int = 5000        # per run; the rest is SKIPPED
     start_block: int = 0
 
+# --- SPEC-003 WP-F (Solana): additive config, no row type changes ---
+@dataclass(frozen=True)
+class SolanaWalletConfig:
+    label: str                      # [a-z0-9_]+
+    address: str                    # base58 public address (case-sensitive)
+
+@dataclass(frozen=True)
+class SolanaTokenConfig:
+    mint: str                       # base58 mint address
+    symbol: str | None
+    kind: str = "token"             # TokenKind value
+
+@dataclass(frozen=True)
+class SolanaConfig:
+    enabled: bool = False
+    rpc_url: str = "https://api.mainnet-beta.solana.com"
+    api_key_env: str = ""           # NAME of the env var holding a provider key; "" = none
+    wallets: tuple[SolanaWalletConfig, ...] = ()
+    tokens: tuple[SolanaTokenConfig, ...] = ()
+    min_interval_ms: int = 1000
+    max_retries: int = 4
+    timeout_s: float = 30.0
+    max_requests: int = 500         # per run, signatures + transactions
+    max_signature_pages: int = 20   # per wallet; page = up to 1000 signatures
+    start_date: str = ""            # "YYYY-MM-DD" (UTC) or "" = full history
+# --- end WP-F ---
+
 @dataclass(frozen=True)
 class AppConfig:
     schema_version: int
@@ -328,6 +355,7 @@ class AppConfig:
     networks: dict[str, NetworkConfig]
     wallets: tuple[WalletConfig, ...]
     evm: EvmConfig = field(default_factory=EvmConfig)     # SPEC-003 WP-E (additive)
+    solana: SolanaConfig = field(default_factory=SolanaConfig)   # WP-F, additive
 
 
 # ----------------------------------------------------------------- raw layer

@@ -17,6 +17,7 @@ from portfolio.binance.public import collect_ticker
 from portfolio.net.http import HttpClient, RecordEmitter, Transport
 from portfolio.evm.collector import collect_evm
 from portfolio.onchain.collector import collect_onchain
+from portfolio.solana.collector import collect_solana, known_signatures   # WP-F
 from portfolio.types import AppConfig, BinanceCredentials, CollectAbort, CollectSummary, RawSink
 
 log = logging.getLogger("portfolio.collect")
@@ -28,7 +29,8 @@ def run_collect(cfg: AppConfig, sink: RawSink, run_id: str, creds: BinanceCreden
                 exchange: bool = True, onchain: bool = True, now_ms: int,
                 transport: Transport | None = None,
                 sleep: Callable[[float], None] = time.sleep,
-                evm_key: str | None = None) -> CollectSummary:
+                evm_key: str | None = None,
+                solana_api_key: str | None = None) -> CollectSummary:
     t0 = time.monotonic()
 
     def clock_ms() -> int:
@@ -88,4 +90,14 @@ def run_collect(cfg: AppConfig, sink: RawSink, run_id: str, creds: BinanceCreden
     if onchain and cfg.evm.enabled:
         key = evm_key if evm_key is not None else os.environ.get(cfg.evm.key_env)
         add_stats(collect_evm(cfg, evm_em, key, transport=transport, sleep=sleep).http_stats)
+
+    # --- WP-F: Solana history, only when configured -----------------------------------------
+    if onchain and cfg.solana.enabled:
+        # resume: transactions already in the raw store are not fetched again
+        reader = getattr(sink, "iter_records", None)
+        known = known_signatures(reader(source="rpc")) if callable(reader) else set()
+        sres = collect_solana(cfg, rpc, api_key=solana_api_key, known=known,
+                              transport=transport, sleep=sleep)
+        add_stats(sres.http_stats)
+        errors.extend(sres.errors)
     return summary()

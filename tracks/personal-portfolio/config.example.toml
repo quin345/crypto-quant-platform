@@ -88,3 +88,27 @@ base = 8453
 
 # [evm.native_symbols]         # only for chains whose gas token is not known (e.g. a custom name)
 # ---- END SPEC-003 WP-E (evm) ----
+
+# ---- BEGIN SPEC-003 WP-F (solana) ----
+# SPEC-003 WP-F: Solana history ---------------------------------------------------------
+# Off by default. Public mainnet-beta RPC is slow and rate limited: keep the conservative pacing.
+[solana]
+enabled = false
+rpc_url = "https://api.mainnet-beta.solana.com"   # a provider URL may contain "{api_key}"
+api_key_env = ""               # NAME of the env var holding an optional provider key (never the key)
+min_interval_ms = 1000         # VERIFY against the chosen provider's limits
+max_retries = 4
+timeout_s = 30.0
+max_requests = 500             # request budget per run (signature pages + transactions)
+max_signature_pages = 20       # per wallet, up to 1000 signatures per page
+start_date = ""                # "YYYY-MM-DD" (UTC); empty = whole history
+
+# [[solana.wallets]]
+# label = "sol_main"
+# address = "<your public Solana address>"
+
+# [[solana.tokens]]            # optional registry entries (USDC, USDT, WSOL are built in)
+# mint = "<mint address>"
+# symbol = "XYZ"
+# kind = "token"               # token | tokenized_stock | unknown | spam
+# ---- END SPEC-003 WP-F (solana) ----
