@@ -162,7 +162,7 @@ def normalize_binance(rec: RawRecord, body: Any, out: Out, flex_assets: set[str]
                 out.balances.append(_bal(rec, "binance:usdm", asset, up, kind="unrealized_pnl"))
         _items(rec, out, body.get("assets", []) if isinstance(body, dict) else [], f)
 
-    elif path.startswith("/fapi/") and path.endswith("/positionRisk"):
+    elif path.startswith(("/fapi/", "/papi/v1/um/")) and path.endswith("/positionRisk"):
         def opt(r, k, zero_none=False):
             v = r.get(k)
             if v is None or v == "":
@@ -189,7 +189,7 @@ def normalize_binance(rec: RawRecord, body: Any, out: Out, flex_assets: set[str]
     elif path == "/sapi/v1/capital/withdraw/history":
         _items(rec, out, body if isinstance(body, list) else [], lambda r: _withdrawal(rec, out, r))
 
-    elif path == "/fapi/v1/income":
+    elif path in ("/fapi/v1/income", "/papi/v1/um/income"):
         _items(rec, out, body if isinstance(body, list) else [], lambda r: _income(rec, out, r))
 
     elif path == "/sapi/v1/simple-earn/flexible/history/rewardsRecord":
@@ -200,7 +200,7 @@ def normalize_binance(rec: RawRecord, body: Any, out: Out, flex_assets: set[str]
         _items(rec, out, body.get("rows", []) if isinstance(body, dict) else [],
                lambda r: _locked_reward(rec, out, r))
 
-    elif path == "/fapi/v1/userTrades":
+    elif path in ("/fapi/v1/userTrades", "/papi/v1/um/userTrades"):
         _items(rec, out, body if isinstance(body, list) else [], lambda r: _fut_fill(rec, out, r))
 
     elif path == "/api/v3/myTrades":

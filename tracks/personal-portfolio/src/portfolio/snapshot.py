@@ -13,6 +13,7 @@ from portfolio.types import (
 _OK = {CoverageStatus.OK.value, CoverageStatus.EMPTY.value}
 _FAPI_ACCOUNT = re.compile(r"^GET /fapi/v\d+/account$")
 
+EP_PAPI_UM_POSITIONS = "GET /papi/v1/um/positionRisk"   # Portfolio Margin accounts: the futures requirement
 EP_TICKER = "GET /api/v3/ticker/price"
 EP_SPOT = "GET /api/v3/account"
 EP_FUNDING = "POST /sapi/v1/asset/get-funding-asset"
@@ -50,9 +51,13 @@ def completeness(cfg: AppConfig, coverage: Iterable[CoverageRow]) -> tuple[bool,
                                              and _all_ok(by(EP_EARN_LOCKED_POS))):
             missing.append("binance earn")
         if cfg.binance.futures_enabled:
-            fut = [r for r in cov if _FAPI_ACCOUNT.match(r.endpoint)]
-            if not any(r.status in _OK for r in fut):
-                missing.append("binance futures")
+            if cfg.binance.portfolio_margin:
+                if not _all_ok(by(EP_PAPI_UM_POSITIONS)):
+                    missing.append("binance futures")
+            else:
+                fut = [r for r in cov if _FAPI_ACCOUNT.match(r.endpoint)]
+                if not any(r.status in _OK for r in fut):
+                    missing.append("binance futures")
     for w in cfg.wallets:
         for n in w.networks:
             net = cfg.networks.get(n)

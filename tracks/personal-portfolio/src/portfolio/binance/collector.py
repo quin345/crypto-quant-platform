@@ -11,7 +11,7 @@ from typing import Any
 
 from portfolio.binance.client import ApiResult, BinanceClient
 from portfolio.binance.endpoints import (
-    DAY_MS, ENDPOINTS, FLEX_REWARD_TYPES, Endpoint, extract_rows, initial_params,
+    DAY_MS, ENDPOINTS, FLEX_REWARD_TYPES, FUTURES_INCOME_KEYS, PM_ENDPOINT_FOR, Endpoint, extract_rows, initial_params,
     next_page_params, next_trades_from_id, plan_windows_from, walk_back_windows,
 )
 from portfolio.binance.public import collect_klines
@@ -83,6 +83,8 @@ class _Run:
     # ------------------------------------------------------------ SPEC-003 helpers
     def ep(self, key: str) -> Endpoint:
         """Endpoint with the configured page size (all limits VERIFY, so they are config values)."""
+        if self.bc.portfolio_margin:
+            key = PM_ENDPOINT_FOR.get(key, key)        # USD-M futures via papi on a Portfolio Margin account
         ep = ENDPOINTS[key]
         if ep.page_key and ep.page_key in self.hist.page_sizes:
             ep = dataclasses.replace(ep, page_size=self.hist.page_sizes[ep.page_key])
@@ -163,7 +165,7 @@ class _Run:
                 for r in rows:
                     if isinstance(r, dict):
                         self._see(*(r.get(f) for f in fields))
-            if ep.key == "fut_income":
+            if ep.key in FUTURES_INCOME_KEYS:
                 self._see_fut_symbols(r.get("symbol") for r in rows if isinstance(r, dict))
 
     def _see(self, *vals: Any) -> None:
@@ -174,7 +176,9 @@ class _Run:
 
     # ------------------------------------------------------------ signed paging
     def _base(self, ep: Endpoint) -> str:
-        return self.bc.spot_base_url if ep.base == "spot" else self.bc.futures_base_url
+        if ep.base == "spot":
+            return self.bc.spot_base_url
+        return self.bc.papi_base_url if ep.base == "papi" else self.bc.futures_base_url
 
     def paged(self, ep: Endpoint, *, window: tuple[int, int] | None = None, scope: str | None = None,
               extra: dict[str, Any] | None = None) -> list[tuple[Any, Any]]:
@@ -231,8 +235,9 @@ class _Run:
         if self.bc.earn_enabled:
             self.paged(ENDPOINTS["earn_flex_list"])
         if self.bc.futures_enabled:
-            self.paged(ENDPOINTS["fut_account"])
-            for _, body in self.paged(ENDPOINTS["fut_positions"]):
+            if not self.bc.portfolio_margin:            # the PM account endpoint has another shape: positions only
+                self.paged(ENDPOINTS["fut_account"])
+            for _, body in self.paged(self.ep("fut_positions")):
                 self._see_fut_symbols(
                     r["symbol"] for r in (body if isinstance(body, list) else [])
                     if isinstance(r, dict) and isinstance(r.get("symbol"), str)
@@ -280,7 +285,7 @@ class _Run:
                 return any(self._rows(ep, b) for _, b in pages)
             self.run_windows(bc.window_days[ep.window_key], one)
         if bc.futures_enabled:
-            self._windowed(ENDPOINTS["fut_income"], bc.window_days["futures_income"])
+            self._windowed(self.ep("fut_income"), bc.window_days["futures_income"])
         if bc.earn_enabled:
             ep = ENDPOINTS["earn_flex_rewards"]
             for t in FLEX_REWARD_TYPES:

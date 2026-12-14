@@ -260,3 +260,15 @@ Corrections found by running the collectors against the Owner's account. Each en
 | Authorisation failures | Corrected: a refusal on the futures host blocks only futures calls; a refusal on the spot host blocks all signed calls |
 | Dual Investment, convert, dividends, internal transfers, earn flows, deposits, fiat orders and payments | Collected and normalised without errors |
 | Failed fiat payments | Produce no ledger leg (information note, by design) |
+
+### 2026-12-14, Portfolio Margin account (found while looking for a futures trade)
+
+| Item | Result |
+|---|---|
+| Account type | Portfolio Margin: `GET /sapi/v1/asset/wallet/balance` lists "Cross Margin (PM)", "USDⓈ-M Futures (PM)", "COIN-M Futures (PM)" |
+| Classic futures host (`fapi`) | Refuses the account with -2015 even though futures are active; no "Enable Futures" permission exists on the key |
+| Portfolio Margin host (`papi.binance.com`) | Verified: `GET /papi/v1/um/userTrades` returns the user's futures fills with a key that has only Enable Reading |
+| Endpoints now used when `portfolio_margin = true` | `/papi/v1/um/positionRisk`, `/papi/v1/um/income`, `/papi/v1/um/userTrades`; rows parse with the existing futures normalizers. `/papi/v1/um/account` has another shape and is not collected |
+| Safety gate | Unchanged: no futures-trading exception is needed |
+| Listed contract types | `OPENAIUSDT` is a `TRADIFI_PERPETUAL` (Pre-IPO) in `GET /fapi/v1/exchangeInfo`, not a spot or margin pair |
+| Snapshot completeness | In Portfolio Margin mode the futures requirement is the `papi` positionRisk row |

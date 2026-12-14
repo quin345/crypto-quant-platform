@@ -282,6 +282,10 @@ class BinanceConfig:
     futures_enabled: bool
     earn_enabled: bool
     history: BinanceHistoryConfig = field(default_factory=BinanceHistoryConfig)   # SPEC-003 WP-D
+    # Portfolio Margin accounts (wallets shown as '... (PM)') reach USD-M futures through the papi host, not fapi.
+    # Verified live 2026-12-14: a read-only key sees /papi/v1/um/userTrades with no futures permission.
+    portfolio_margin: bool = False
+    papi_base_url: str = "https://papi.binance.com"
 
 @dataclass(frozen=True)
 class PricingConfig:

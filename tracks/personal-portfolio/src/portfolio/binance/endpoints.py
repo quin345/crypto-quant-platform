@@ -1,6 +1,7 @@
 """Binance endpoint table, window planner and pagers (SPEC-002 section 5.12.2; all VERIFY)."""
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -13,7 +14,7 @@ class Endpoint:
     key: str
     method: str
     path: str
-    base: str                       # "spot" | "futures"
+    base: str                       # "spot" | "futures" | "papi" (Portfolio Margin)
     kind: str                       # CoverageKind value
     scope: str
     paging: str                     # none | current_size | offset | time_cursor
@@ -112,6 +113,24 @@ ENDPOINTS: dict[str, Endpoint] = {e.key: e for e in (
              "history", "rewards", "current_size", 100, None, None, "eth_staking", "eth_staking",
              "eth_staking"),
 )}
+
+
+# ---- Portfolio Margin (papi) variants of the USD-M futures endpoints (used when [binance] portfolio_margin = true).
+# A Portfolio Margin account is served by the papi host and a plain Reading key can use it; the classic fapi host answers
+# -2015 for such an account. Rows are shaped like the fapi ones (userTrades verified live 2026-12-14); income and
+# positionRisk follow the same documented shape (VERIFY). The PM account endpoint has a different shape and is not collected.
+def _pm(key: str, new_key: str, path: str) -> Endpoint:
+    return dataclasses.replace(ENDPOINTS[key], key=new_key, path=path, base="papi", fallback_path=None)
+
+
+ENDPOINTS.update({e.key: e for e in (
+    _pm("fut_positions", "pm_um_positions", "/papi/v1/um/positionRisk"),
+    _pm("fut_income", "pm_um_income", "/papi/v1/um/income"),
+    _pm("fut_user_trades", "pm_um_user_trades", "/papi/v1/um/userTrades"),
+)})
+PM_ENDPOINT_FOR = {"fut_positions": "pm_um_positions", "fut_income": "pm_um_income",
+                   "fut_user_trades": "pm_um_user_trades"}
+FUTURES_INCOME_KEYS = ("fut_income", "pm_um_income")
 
 FLEX_REWARD_TYPES = ("BONUS", "REALTIME", "REWARDS")
 TRADES_PAGE = 1000

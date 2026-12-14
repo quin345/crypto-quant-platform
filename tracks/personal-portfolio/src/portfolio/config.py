@@ -35,7 +35,7 @@ _BINANCE_KEYS = {"enabled", "spot_base_url", "futures_base_url", "recv_window_ms
                  "max_retries", "timeout_s", "history_lookback_days", "window_days",
                  "max_pages_per_window", "spot_trade_quotes", "spot_trade_symbols_extra",
                  "spot_trades_max_symbols", "spot_trades_max_pages", "futures_enabled", "earn_enabled",
-                 "history"}
+                 "history", "portfolio_margin", "papi_base_url"}
 _HISTORY_KEYS = {"history_start", "empty_windows_to_stop", "max_lookback_days", "request_budget",
                  "products", "optional_products", "window_days", "page_sizes", "transfer_types",
                  "discover_from_history", "probe_delisted", "futures_symbols_extra",
@@ -259,6 +259,8 @@ def _binance(t: Mapping[str, Any]) -> BinanceConfig:
         futures_enabled=_get(t, "futures_enabled", bool, True, w),
         earn_enabled=_get(t, "earn_enabled", bool, True, w),
         history=_history(_table(t.get("history", {}), "[binance.history]")),
+        portfolio_margin=_get(t, "portfolio_margin", bool, False, w),
+        papi_base_url=_get(t, "papi_base_url", str, "https://papi.binance.com", w),
     )
     _range(b.recv_window_ms, 1, 60000, "recv_window_ms", w)
     _range(b.history_lookback_days, 1, 365, "history_lookback_days", w)
