@@ -4,11 +4,16 @@ from __future__ import annotations
 import dataclasses
 from collections import defaultdict
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any
 
 from portfolio import tables
 from portfolio.mask import mask_address, mask_hex, mask_text
 from portfolio.metrics import idle as idle_mod
+from portfolio.metrics.activity import ActivityRow
+from portfolio.metrics.costs import CostRow, CostShare
+from portfolio.metrics.fills import Fill, SymbolTotal
+from portfolio.metrics.realized import RealizedRow, SpotDisposal
 from portfolio.metrics import income as income_mod
 from portfolio.metrics import nav as nav_mod
 from portfolio.metrics import quality as quality_mod
@@ -285,3 +290,79 @@ def build_dashboard_model(cfg: AppConfig, paths: Paths, *, now_ms: int) -> Dashb
         flows=flows_view, idle=idle, performance=performance, warnings=warns, quality=quality)
     # Backstop for AC5: any 0x+40hex address / 0x+64hex hash embedded in any string is masked.
     return _deep_mask(model) if mask else model
+
+
+# ------------------------------------------------------------------ SPEC-003 WP-G (additive)
+# Trades and Transactions view. These dataclasses are additive: DashboardModel and the SPEC-002 row
+# types are unchanged, and the view is passed to `render_dashboard` next to the model.
+@dataclasses.dataclass(frozen=True)
+class SourceCompleteness:
+    source: str
+    first_event_ms: int | None
+    last_event_ms: int | None
+    events: int                         # event groups in the ledger
+    windows_ok: int
+    windows_empty: int
+    windows_truncated: int
+    windows_error: int
+    windows_unsupported: int
+    windows_skipped: int
+    status: str                         # worst coverage status, "no_coverage" if none recorded
+    partial_history: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class TransferRow:
+    ts_ms: int
+    kind: str                           # internal | deposit | withdrawal | onchain_in | onchain_out
+    asset: str
+    amount_out: Decimal | None          # magnitude leaving the source place
+    amount_in: Decimal | None           # magnitude arriving
+    from_place: str | None
+    to_place: str | None
+    network: str | None
+    tx_hash: str | None
+    internal_match_id: str | None
+    method: str | None                  # TX_HASH | TIME_AMOUNT | None
+    flags: tuple[str, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class TradesView:
+    has_data: bool
+    is_sample: bool
+    masked: bool
+    embed_limit: int
+    page_size: int
+    csv_hint: str                       # where the full tables are written
+    completeness: tuple[SourceCompleteness, ...]
+    partial_history: bool
+    activity: tuple[ActivityRow, ...]   # newest `embed_limit` rows
+    activity_total: int
+    fills: tuple[Fill, ...]
+    fills_total: int
+    fill_totals: tuple[SymbolTotal, ...]            # aggregate over ALL fills
+    transfers: tuple[TransferRow, ...]
+    transfers_total: int
+    unmatched: tuple[TransferRow, ...]
+    unmatched_total: int
+    costs: tuple[CostRow, ...]                      # aggregate, never capped
+    cost_shares: tuple[CostShare, ...]
+    realized: tuple[RealizedRow, ...]               # aggregate, never capped
+    disposals: tuple[SpotDisposal, ...]
+    disposals_total: int
+    spot_total_usd: Decimal
+    unpriced_assets: tuple[str, ...]
+    unpriced_legs: int
+    uncovered: tuple[tuple[str, Decimal], ...]
+    notes: tuple[str, ...]
+
+
+def empty_trades_view(*, masked: bool = True, is_sample: bool = False, embed_limit: int = 5000,
+                      page_size: int = 50) -> TradesView:
+    return TradesView(
+        has_data=False, is_sample=is_sample, masked=masked, embed_limit=embed_limit, page_size=page_size,
+        csv_hint="", completeness=(), partial_history=False, activity=(), activity_total=0, fills=(),
+        fills_total=0, fill_totals=(), transfers=(), transfers_total=0, unmatched=(), unmatched_total=0,
+        costs=(), cost_shares=(), realized=(), disposals=(), disposals_total=0, spot_total_usd=Decimal(0),
+        unpriced_assets=(), unpriced_legs=0, uncovered=(), notes=())

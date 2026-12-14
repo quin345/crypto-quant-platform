@@ -37,7 +37,8 @@ def test_demo_writes_private_file(tmp_path, capsys):
     out = tmp_path / "sub" / "demo.html"
     assert cli.main(["demo", "--out", str(out)]) == 0
     text = out.read_text(encoding="utf-8")
-    assert "SAMPLE DATA" in text and "<script" not in text
+    # the Trades and Transactions section adds exactly one inline script (filters and paging)
+    assert "SAMPLE DATA" in text and text.count("<script>") == 1 and "<script src" not in text
     assert (out.stat().st_mode & 0o777) == 0o600
     assert str(out) in capsys.readouterr().out
 

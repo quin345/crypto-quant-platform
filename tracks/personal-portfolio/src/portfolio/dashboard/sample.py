@@ -259,3 +259,176 @@ def _full() -> DashboardModel:
         is_sample=True, masked=True, contract_version=CONTRACT_VERSION)
     return DashboardModel(header, allocation, HoldingsView(priced, unpriced, 0, 0.0), perps, lps, income, flows, idle,
                           performance, warnings, quality)
+
+
+# ------------------------------------------------------------------ SPEC-003 WP-G: sample ledger
+# Synthetic trades and transactions for `demo` and tests. Every row is invented; hashes and
+# addresses are fake. Deterministic: no clock, no randomness.
+def make_leg(group: str, ts: int, venue: str, account: str, asset: str, qty: str, event_type: str,
+             subtype: str, role: str, *, network: str | None = None, tx: str | None = None,
+             order: str | None = None, trade: str | None = None, symbol: str | None = None,
+             hint: float | None = None, labels: tuple[str, ...] = (), source: str | None = None,
+             counterparty: str | None = None, idx: int = 0, status: str = "ok"):
+    """One `LedgerLeg` built to the SPEC-003 section 4 mapping. `qty` is the exact decimal string."""
+    from portfolio.types import LedgerLeg
+    return LedgerLeg(
+        ledger_id=f"{group}:{idx}:{role}:{asset}", event_group_id=group, ts_event=ts, ts_source_field="time",
+        ts_ingested=ts, venue=venue, network=network, account=account, asset=asset, quantity=float(qty),
+        quantity_dec=qty, event_type=event_type, event_subtype=subtype, leg_role=role, status=status,
+        tx_hash=tx, order_id=order, trade_id=trade, symbol=symbol, counterparty=counterparty,
+        price_hint=hint, source=source or ("binance_signed" if venue == "binance" else "rpc"),
+        source_endpoint="SAMPLE", raw_ref="sample", raw_sha256="", normalizer_version="sample", labels=labels)
+
+
+SAMPLE_PRICES = {"USDT": "1", "USDC": "1", "BTC": "64000", "ETH": "3200", "BNB": "600", "SOL": "150"}
+
+
+def sample_price_fn(asset: str, ts: int):
+    from decimal import Decimal
+    p = SAMPLE_PRICES.get(asset.upper())
+    return None if p is None else Decimal(p)
+
+
+def _hx(n: int) -> str:
+    return "0x" + format(n * 7919, "x").rjust(64, "a")[-64:]
+
+
+def sample_ledger() -> list:
+    """About 70 event groups across Aug-Dec 2026: spot, futures, convert, dust, earn, transfers
+    (one matched by hash, one inferred, two unmatched), wallet gas and swaps, an unpriced asset."""
+    L: list = []
+    spot, usdm = "binance:spot", "binance:usdm"
+    wallet = "web3:ethereum:9f3c1a"
+    n = 0
+    day = 86_400_000
+    t0 = _ms(2026, 8, 20, 9, 30)
+
+    def trade(ts, base, side, qty, px, quote="USDT", fee_bnb="0.0004"):
+        nonlocal n
+        n += 1
+        g = f"spot-{n}"
+        sym = base + quote
+        sgn = 1 if side == "BUY" else -1
+        from decimal import Decimal
+        qd, pd = Decimal(qty), Decimal(px)
+        L.extend([
+            make_leg(g, ts, "binance", spot, base, f"{sgn * qd:f}", "trade", "spot", "principal", order=str(7000 + n),
+                     trade=str(9000 + n), symbol=sym, hint=float(pd)),
+            make_leg(g, ts, "binance", spot, quote, f"{-sgn * qd * pd:f}", "trade", "spot", "counter", order=str(7000 + n),
+                     trade=str(9000 + n), symbol=sym, idx=1),
+            make_leg(g, ts, "binance", spot, "BNB", f"-{fee_bnb}", "trade", "spot", "fee", order=str(7000 + n),
+                     trade=str(9000 + n), symbol=sym, idx=2)])
+
+    # spot: BTC and ETH accumulation, partial sales
+    for k in range(6):
+        trade(t0 + k * 9 * day, "BTC", "BUY", "0.0" + str(10 + k), str(60000 + k * 900))
+    for k in range(5):
+        trade(t0 + (k * 11 + 2) * day, "ETH", "BUY", "0." + str(5 + k), str(3000 + k * 70))
+    trade(t0 + 62 * day, "BTC", "SELL", "0.045", "66100")
+    trade(t0 + 70 * day, "ETH", "SELL", "1.2", "3350")
+    trade(t0 + 75 * day, "SOL", "BUY", "12", "148")
+    trade(t0 + 80 * day, "SOL", "SELL", "5", "155")
+    # a token with no market: stays UNPRICED, excluded from the FIFO result and counted
+    n += 1
+    L.extend([
+        make_leg(f"spot-{n}", t0 + 40 * day, "binance", spot, "XSTK", "250", "trade", "spot", "principal",
+                 order=str(7000 + n), symbol="XSTKUSDT", hint=0.8),
+        make_leg(f"spot-{n}", t0 + 40 * day, "binance", spot, "USDT", "-200", "trade", "spot", "counter",
+                 order=str(7000 + n), symbol="XSTKUSDT", idx=1)])
+    # convert and dust
+    L.extend([
+        make_leg("convert-1", t0 + 30 * day, "binance", spot, "ETH", "0.1", "trade", "convert", "principal", hint=3180.0),
+        make_leg("convert-1", t0 + 30 * day, "binance", spot, "USDT", "-318", "trade", "convert", "counter", idx=1)])
+    L.extend([
+        make_leg("dust-1", t0 + 45 * day, "binance", spot, "ADA", "-3.1", "trade", "dust", "principal"),
+        make_leg("dust-1", t0 + 45 * day, "binance", spot, "DOGE", "-41", "trade", "dust", "principal", idx=1),
+        make_leg("dust-1", t0 + 45 * day, "binance", spot, "BNB", "0.0042", "trade", "dust", "counter", idx=2),
+        make_leg("dust-1", t0 + 45 * day, "binance", spot, "BNB", "-0.0001", "trade", "dust", "fee", idx=3)])
+    # earn
+    for k in range(4):
+        L.append(make_leg(f"earn-{k}", t0 + (20 + k * 18) * day, "binance", "binance:earn_flex", "USDT",
+                          f"0.{40 + k}", "reward", "earn_reward", "reward"))
+    # futures: fills with realised PnL (income rows are authoritative), commission and funding
+    for k in range(8):
+        ts = t0 + (35 + k * 5) * day
+        side = "" if k % 2 == 0 else "-"
+        g = f"fut-{k}"
+        L.extend([
+            make_leg(g, ts, "binance", usdm, "BTCUSDT-PERP", f"{side}0.05", "trade", "usdm_fill", "principal",
+                     trade=str(5000 + k), symbol="BTCUSDT", hint=63000.0 + k * 400),
+            make_leg(g, ts, "binance", usdm, "USDT", ("0" if k % 2 == 0 else f"{(k - 3) * 11}.25"), "trade", "usdm_fill",
+                     "pnl", trade=str(5000 + k), symbol="BTCUSDT", idx=1),
+            make_leg(g, ts, "binance", usdm, "USDT", "-1.26", "trade", "usdm_fill", "fee", trade=str(5000 + k),
+                     symbol="BTCUSDT", idx=2)])
+        if k % 2 == 1:
+            L.append(make_leg(f"inc-pnl-{k}", ts, "binance", usdm, "USDT", f"{(k - 3) * 11}.25", "realized_pnl",
+                              "usdm_income:REALIZED_PNL", "pnl", symbol="BTCUSDT"))
+    for k in range(10):
+        L.append(make_leg(f"fund-{k}", t0 + (36 + k * 8) * day, "binance", usdm, "USDT",
+                          ("-" if k % 3 else "") + f"0.{12 + k}", "funding", "usdm_income:FUNDING_FEE", "funding"))
+    # transfers: matched by hash (withdrawal -> wallet), wallet -> Binance, inferred, unmatched
+    h1, h2 = _hx(11), _hx(12)
+    L.extend([
+        make_leg("wd-1", t0 + 50 * day, "binance", spot, "USDT", "-1500", "withdrawal", "onchain", "principal",
+                 network="ETH", tx=h1, counterparty="0x" + "ab" * 20),
+        make_leg("wd-1", t0 + 50 * day, "binance", spot, "USDT", "-1", "fee", "withdraw_fee", "fee", network="ETH",
+                 tx=h1, idx=1),
+        make_leg("w3-dep-1", t0 + 50 * day + 600_000, "web3", wallet, "USDT", "1500", "transfer", "token", "principal",
+                 network="ethereum", tx=h1, counterparty="binance")])
+    L.extend([
+        make_leg("w3-out-1", t0 + 66 * day, "web3", wallet, "ETH", "-0.8", "transfer", "native", "principal",
+                 network="ethereum", tx=h2),
+        make_leg("w3-out-1", t0 + 66 * day, "web3", wallet, "ETH", "-0.00091", "fee", "gas", "fee", network="ethereum",
+                 tx=h2, idx=1),
+        make_leg("dep-1", t0 + 66 * day + 900_000, "binance", spot, "ETH", "0.8", "deposit", "onchain", "principal",
+                 network="ETH", tx=h2)])
+    L.extend([      # no usable hash on the wallet side: paired by time and amount, flagged INFERRED
+        make_leg("wd-2", t0 + 72 * day, "binance", spot, "USDC", "-500", "withdrawal", "onchain", "principal",
+                 network="ETH", tx=_hx(13)),
+        make_leg("w3-dep-2", t0 + 72 * day + 1_200_000, "web3", wallet, "USDC", "499.9", "transfer", "token", "principal",
+                 network="ethereum", tx=_hx(14))])
+    L.append(make_leg("wd-3", t0 + 77 * day, "binance", spot, "BTC", "-0.02", "withdrawal", "onchain", "principal",
+                      network="BTC", tx="sample-btc-tx-0003"))
+    L.append(make_leg("w3-dep-3", t0 + 79 * day, "web3", wallet, "USDT", "220", "transfer", "token", "principal",
+                      network="ethereum", tx=_hx(15)))
+    L.append(make_leg("fiat-1", t0 + 2 * day, "binance", spot, "EUR", "1000", "deposit", "fiat", "principal"))
+    # wallet: swap, gas on a failed call, spam airdrop
+    h3 = _hx(16)
+    L.extend([
+        make_leg("w3-swap-1", t0 + 55 * day, "web3", wallet, "USDT", "-400", "swap", "dex_swap", "principal", network="ethereum",
+                 tx=h3, labels=("INFERRED",)),
+        make_leg("w3-swap-1", t0 + 55 * day, "web3", wallet, "ETH", "0.125", "swap", "dex_swap", "counter", network="ethereum",
+                 tx=h3, labels=("INFERRED",), idx=1),
+        make_leg("w3-swap-1", t0 + 55 * day, "web3", wallet, "ETH", "-0.0031", "fee", "gas", "fee", network="ethereum",
+                 tx=h3, idx=2)])
+    L.append(make_leg("w3-fail-1", t0 + 58 * day, "web3", wallet, "ETH", "-0.0007", "fee", "gas", "fee", network="ethereum",
+                      tx=_hx(17), status="failed", labels=("UNDECODED",)))
+    L.append(make_leg("w3-spam-1", t0 + 60 * day, "web3", wallet, "FREE<b>DROP</b>", "100000", "transfer", "token",
+                      "principal", network="ethereum", tx=_hx(18), labels=("SPAM",)))
+    return L
+
+
+def sample_coverage() -> list:
+    from portfolio.types import CoverageRow
+    t0 = _ms(2026, 8, 20)
+    now = _ms(2026, 12, 6, 10, 15)
+
+    def c(source, endpoint, scope, start, end, status, rows):
+        return CoverageRow("20261206T101500Z", source, endpoint, scope, "history", start, end, status, rows,
+                           200, None, now, "sample")
+    day = 86_400_000
+    return [
+        c("binance_signed", "GET /api/v3/myTrades", "BTCUSDT", t0, t0 + 30 * day, "ok", 6),
+        c("binance_signed", "GET /api/v3/myTrades", "BTCUSDT", t0 + 30 * day, t0 + 60 * day, "ok", 2),
+        c("binance_signed", "GET /sapi/v1/capital/withdraw/history", "all", t0, t0 + 90 * day, "ok", 3),
+        c("binance_signed", "GET /fapi/v1/userTrades", "BTCUSDT", t0, t0 + 7 * day, "empty", 0),
+        c("rpc", "etherscan:txlist", "ethereum", t0 + 40 * day, t0 + 90 * day, "ok", 7),
+        c("rpc", "etherscan:txlist", "ethereum", t0, t0 + 40 * day, "truncated", 10000),
+    ]
+
+
+def sample_trades_view():
+    """Trades and Transactions view over the sample ledger (is_sample=True, masked)."""
+    from portfolio.trades import derive, make_view
+    d = derive(sample_ledger(), sample_coverage(), sample_price_fn)
+    return make_view(d, embed_limit=5000, page_size=25, mask=True, is_sample=True, csv_hint="")

@@ -112,3 +112,12 @@ start_date = ""                # "YYYY-MM-DD" (UTC); empty = whole history
 # symbol = "XYZ"
 # kind = "token"               # token | tokenized_stock | unknown | spam
 # ---- END SPEC-003 WP-F (solana) ----
+
+# ---- BEGIN SPEC-003 WP-G (trades) ----
+# SPEC-003 WP-G: Trades and Transactions dashboard section
+[trades]
+activity_embed_rows = 5000          # newest detail rows embedded per table; the rest only in CSV/Parquet
+page_size = 50                      # rows per page in the browser
+match_time_tolerance_minutes = 120  # fallback window for pairing a withdrawal with a deposit
+match_amount_tolerance = 0.001      # fallback relative amount tolerance (pairs are flagged INFERRED)
+# ---- END SPEC-003 WP-G (trades) ----

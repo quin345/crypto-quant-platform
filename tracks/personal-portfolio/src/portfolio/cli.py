@@ -125,17 +125,38 @@ def _do_dashboard(args: argparse.Namespace, paths: Any, cfg: Any) -> int:
             traceback.print_exc()
         return EXIT_NODATA
     out = Path(args.out) if getattr(args, "out", None) else paths.reports / cfg.general.dashboard_filename
-    _write_private(out, render_dashboard(model))
+    trades = _trades_view(paths, cfg)
+    _write_private(out, render_dashboard(model, trades))
     print(f"dashboard: {out}")
     return EXIT_OK
 
 
+def _trades_view(paths: Any, cfg: Any) -> Any:
+    """Trades and Transactions view (SPEC-003 WP-G). None -> the section shows its empty state.
+
+    Also writes the full derived tables (CSV and Parquet) under the reports directory. A failure
+    here never blocks the rest of the dashboard.
+    """
+    if not (getattr(paths, "normalized", None) and hasattr(paths, "reports")):
+        return None
+    try:
+        from portfolio import trades
+
+        view, derived = trades.build_for_paths(cfg, paths)
+        if derived is not None:
+            trades.write_exports(derived, paths.reports)
+        return view
+    except Exception as exc:  # noqa: BLE001 - optional section; report and keep the dashboard
+        print(f"warning: trades and transactions section skipped: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return None
+
+
 def _do_demo(args: argparse.Namespace) -> int:
     from portfolio.dashboard.render import render_dashboard
-    from portfolio.dashboard.sample import sample_model
+    from portfolio.dashboard.sample import sample_model, sample_trades_view
 
     out = Path(args.out)
-    _write_private(out, render_dashboard(sample_model("full")))
+    _write_private(out, render_dashboard(sample_model("full"), sample_trades_view()))
     print(f"demo: {out}")
     return EXIT_OK
 
