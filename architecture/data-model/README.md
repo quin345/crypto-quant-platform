@@ -17,8 +17,8 @@ file in PHYSICAL.md.
 
 - The row types, file layout and write rules described as existing are read from the code at the time of writing (commit `1a094a4` of
   the portfolio track).
-- SPEC-003 additions are marked **(SPEC-003)**. The derived table columns and file names are finalised when work package WP-G is
-  integrated, and these documents are updated then.
+- SPEC-003 additions are marked **(SPEC-003)**. The derived export file names are final (`reports/trades_<table>.csv|parquet`, see
+  PHYSICAL.md §5); the column lists are in the row types of `metrics/` and `model.py`, which win over this documentation.
 - Where this documentation and `src/portfolio/types.py` disagree, the code is right and the documentation is wrong: fix the
   documentation.
 

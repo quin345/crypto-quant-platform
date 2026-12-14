@@ -113,7 +113,7 @@ Validation happens before writing: a null in a non-nullable column, or a wrong t
 | --- | --- |
 | New raw sources | directories `raw/<run_id>/<source>/` for the Etherscan and Solana sources (additive values of the `Source` enum) |
 | Ledger rows for the new sources | same `normalized/ledger.parquet` and schema; no new row type |
-| Derived tables (Activity, Fill, Transfer, InternalMatch, CostSummary, RealizedResult) | written to `reports/` as CSV (and Parquet where the project already writes Parquet); the exact file names and columns are fixed when work package WP-G is integrated |
+| Derived tables (Activity, Fill, Transfer, InternalMatch, CostSummary, RealizedResult and their helpers) | written at `dashboard` time to `reports/trades_<table>.csv` and `.parquet` (unmasked, mode 0600, full rows): `trades_activity`, `trades_fills`, `trades_transfers`, `trades_unmatched_internal`, `trades_costs`, `trades_cost_share`, `trades_realized`, `trades_spot_disposals`. Tables with no rows have a CSV header only |
 | Dashboard | the same `reports/dashboard.html` with the Trades and Transactions section; at most `activity_embed_rows` (default 5,000) detail rows per table are embedded, the full tables are the CSV files |
 | New config sections | `[binance]` additions (history start, request budget, optional endpoints), `[evm]`, `[solana]` in `config.toml` |
 
