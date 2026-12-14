@@ -72,3 +72,21 @@ def load_binance_credentials(paths: Paths, env: Mapping[str, str] | None = None
         log.warning("only one of %s / %s is present in %s; ignoring it", KEY_VAR, SECRET_VAR,
                     env_file.name)
     return None
+
+
+def load_etherscan_key(paths: Paths, var_name: str = "ETHERSCAN_API_KEY",
+                       env: Mapping[str, str] | None = None) -> str | None:
+    """SPEC-003 WP-E: env var `var_name` > data-root .env > None. The value is never logged."""
+    if env is None:
+        env = os.environ
+    v = env.get(var_name, "").strip()
+    if v:
+        return v
+    try:
+        text = paths.env_file.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        log.warning("cannot read %s: %s", paths.env_file.name, e.strerror or type(e).__name__)
+        return None
+    return parse_env_file(text).get(var_name, "").strip() or None

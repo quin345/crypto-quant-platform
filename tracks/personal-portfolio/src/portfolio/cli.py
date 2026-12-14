@@ -62,7 +62,7 @@ def _do_collect(args: argparse.Namespace, paths: Any, cfg: Any) -> int:
     from portfolio.collect import run_collect
     from portfolio.logutil import setup_logging
     from portfolio.raw_store import RawStore
-    from portfolio.secrets import load_binance_credentials
+    from portfolio.secrets import load_binance_credentials, load_etherscan_key
     from portfolio.timeutil import new_run_id, now_ms
 
     exchange, onchain = _scope(args)
@@ -71,8 +71,12 @@ def _do_collect(args: argparse.Namespace, paths: Any, cfg: Any) -> int:
     now = now_ms()
     run_id = new_run_id(now, store.run_ids())
     redact = [creds.api_key, creds.api_secret] if creds is not None else []
+    evm_key = load_etherscan_key(paths, cfg.evm.key_env) if (onchain and cfg.evm.enabled) else None
+    if evm_key:
+        redact.append(evm_key)
     setup_logging(paths, run_id, redact, verbose=args.verbose)
-    summary = run_collect(cfg, store, run_id, creds, exchange=exchange, onchain=onchain, now_ms=now)
+    summary = run_collect(cfg, store, run_id, creds, exchange=exchange, onchain=onchain, now_ms=now,
+                          evm_key=evm_key)
     _write_private(paths.logs / f"run-{run_id}.json",
                    json.dumps(dataclasses.asdict(summary), default=_json_default, indent=2, sort_keys=True) + "\n")
     print(f"collect: run {summary.run_id}: {summary.records_written} records")
