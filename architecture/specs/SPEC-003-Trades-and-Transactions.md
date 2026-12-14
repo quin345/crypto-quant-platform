@@ -239,3 +239,24 @@ Size rule: the document embeds all aggregates and at most `activity_embed_rows` 
 5. The **approximate date** the Binance account and the wallets became active (starting point for history).
 6. Whether **margin, Pay and ETH staking** were used (optional endpoints).
 7. Confirmation to run the first live collection and review the VERIFY corrections.
+
+---
+
+## 11. Live verification log
+
+Corrections found by running the collectors against the Owner's account. Each entry turns a VERIFY into a verified fact or a corrected value.
+
+### 2026-12-14, first live Binance run (read-only key, spot and wallet products)
+
+| Item | Result |
+|---|---|
+| `GET /sapi/v1/account/apiRestrictions` as the key gate | Verified: returns 200 and the run proceeded only with a read-only key |
+| Spot `myTrades` with symbol discovery | Verified: 28 symbols planned from 12 assets, 28 probed, 10 requests used |
+| `GET /sapi/v1/asset/transfer`, empty window | Corrected: the body is `{"total": 0}` with no `rows` key. Treated as an empty page |
+| `GET /sapi/v1/fiat/payments`, empty window | Corrected: the body has `code`, `message`, `success` and `total: 0` with no `data` key. Treated as an empty page |
+| Rule for both | A dict body without the rows key and with `total` equal to 0 is empty; without the key and with another total it stays an error |
+| Simple Earn `subscriptionRecord` and `redemptionRecord`, flexible and locked | Corrected: a 90-day window is refused with code -6021 "Query time range too large". Window set to 30 days, as for `rewardsRecord` |
+| USD-M futures endpoints | A key without the Futures permission is refused with code -2015 on the futures host. Enabling it also allows futures trading, which the key gate forbids. Open decision for the Owner |
+| Authorisation failures | Corrected: a refusal on the futures host blocks only futures calls; a refusal on the spot host blocks all signed calls |
+| Dual Investment, convert, dividends, internal transfers, earn flows, deposits, fiat orders and payments | Collected and normalised without errors |
+| Failed fiat payments | Produce no ledger leg (information note, by design) |

@@ -158,13 +158,16 @@ def initial_params(ep: Endpoint, window: tuple[int, int] | None) -> dict[str, An
 
 def extract_rows(paging: str, body: Any, rows_key: str = "rows") -> list | None:
     """Row list of a page, or None if the body has an unexpected shape.
-    A dict body whose rows_key is null (Binance fiat/pay when empty) is an empty page."""
+    A dict body whose rows_key is null, or absent while `total` is 0 (Binance transfer and fiat endpoints when empty),
+    is an empty page."""
     if paging == "current_size" or (paging == "time_cursor" and isinstance(body, dict)):
         if not isinstance(body, dict):
             return None
         rows = body.get(rows_key)
         if rows is None and rows_key in body:
             return []
+        if rows is None and str(body.get("total")) == "0":
+            return []       # verified live (2026-12-14): an empty window omits the rows key and returns {"total": 0}
         return rows if isinstance(rows, list) else None
     if paging in ("offset", "time_cursor", "from_id"):
         return body if isinstance(body, list) else None

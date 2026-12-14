@@ -217,8 +217,8 @@ def test_a6_one_record_per_planned_endpoint_scope_window(kit):
     assert seen[("GET /sapi/v1/asset/transfer", "MAIN_UMFUTURE")] == wins(30)
     assert seen[("GET /sapi/v1/asset/transfer", "MAIN_FUNDING")] == wins(30)
     assert seen[("GET /sapi/v1/asset/assetDividend", "all")] == wins(90)
-    assert seen[("GET /sapi/v1/simple-earn/flexible/history/subscriptionRecord", "flexible")] == wins(90)
-    assert seen[("GET /sapi/v1/simple-earn/locked/history/redemptionRecord", "locked")] == wins(90)
+    assert seen[("GET /sapi/v1/simple-earn/flexible/history/subscriptionRecord", "flexible")] == wins(30)
+    assert seen[("GET /sapi/v1/simple-earn/locked/history/redemptionRecord", "locked")] == wins(30)
     assert seen[("GET /sapi/v1/fiat/orders", "deposit")] == wins(90)
     assert seen[("GET /sapi/v1/fiat/payments", "sell")] == wins(90)
     assert seen[("GET /sapi/v1/dci/product/positions", "all")] == [(None, None)]
@@ -413,3 +413,25 @@ def test_every_wp_d_endpoint_has_a_window_or_page_definition():
         if e.key in ("api_restrictions", "dci_positions"):
             continue
         assert e.hist_window_key, e.key
+
+
+# ---- live verification 2026-12-14: empty windows omit the rows key
+def test_empty_window_without_rows_key_is_an_empty_page():
+    from portfolio.binance.endpoints import extract_rows
+    assert extract_rows("current_size", {"total": 0}, "rows") == []                       # asset/transfer
+    assert extract_rows("current_size", {"code": "000000", "message": "success", "total": 0,
+                                         "success": True}, "data") == []                   # fiat/payments
+    assert extract_rows("current_size", {"rows": None, "total": 0}, "rows") == []
+    assert extract_rows("current_size", {"rows": [{"a": 1}], "total": 1}, "rows") == [{"a": 1}]
+
+
+def test_missing_rows_key_with_nonzero_or_no_total_is_still_unexpected():
+    from portfolio.binance.endpoints import extract_rows
+    assert extract_rows("current_size", {"total": 3}, "rows") is None                      # rows promised, none sent
+    assert extract_rows("current_size", {"code": -1}, "rows") is None
+    assert extract_rows("current_size", ["not", "a", "dict"], "rows") is None
+
+
+def test_earn_subscription_and_redemption_windows_are_30_days():
+    from portfolio.types import HISTORY_WINDOW_DAYS
+    assert HISTORY_WINDOW_DAYS["earn_subscriptions"] == 30 and HISTORY_WINDOW_DAYS["earn_redemptions"] == 30

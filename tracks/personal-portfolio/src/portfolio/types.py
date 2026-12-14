@@ -230,7 +230,7 @@ HISTORY_PRODUCTS = ("futures_trades", "convert", "dust", "transfer", "dividend",
 HISTORY_OPTIONAL_PRODUCTS = ("margin_trades", "margin_borrow_repay", "pay", "eth_staking")
 HISTORY_WINDOW_DAYS = {                     # VERIFY every value against Binance docs
     "futures_user_trades": 7, "convert": 30, "dribblet": 90, "transfer": 30, "dividend": 90,
-    "earn_subscriptions": 90, "earn_redemptions": 90, "fiat_orders": 90, "fiat_payments": 90,
+    "earn_subscriptions": 30, "earn_redemptions": 30, "fiat_orders": 90, "fiat_payments": 90,   # earn 30: 90 refused (-6021), live 2026-12-14
     "margin_trades": 30, "margin_borrow_repay": 30, "pay": 90, "eth_staking": 90,
 }
 HISTORY_PAGE_SIZES = {                      # VERIFY: per-request row limits
