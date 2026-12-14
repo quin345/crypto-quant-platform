@@ -200,11 +200,19 @@ def normalize_binance(rec: RawRecord, body: Any, out: Out, flex_assets: set[str]
         _items(rec, out, body.get("rows", []) if isinstance(body, dict) else [],
                lambda r: _locked_reward(rec, out, r))
 
+    elif path == "/fapi/v1/userTrades":
+        _items(rec, out, body if isinstance(body, list) else [], lambda r: _fut_fill(rec, out, r))
+
     elif path == "/api/v3/myTrades":
         _items(rec, out, body if isinstance(body, list) else [], lambda r: _trade(rec, out, r))
 
-    elif path == "/api/v3/time":
+    elif path in _WP_D_DISPATCH:
+        _WP_D_DISPATCH[path](rec, out, body)
+
+    elif path in _PASS_PATHS:
         pass
+    elif path in _OPTIONAL_PATHS:
+        out.issue(rec, "info", "optional Binance product recorded raw with coverage; not normalised")
     else:
         out.issue(rec, "warn", f"unknown binance endpoint {path}")
 
@@ -321,11 +329,340 @@ def _trade(rec: RawRecord, out: Out, r: Any) -> None:
               price_hint=price)
     sgn = 1 if buyer else -1
     acct = "binance:spot"
-    out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "time", acct, base, sgn * q, "trade", "spot_trade",
+    out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "time", acct, base, sgn * q, "trade", "spot",
                                  "principal", "FILLED", **kw))
     out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "time", acct, quote, -sgn * qq, "trade",
-                                 "spot_trade", "counter", "FILLED", **kw))
+                                 "spot", "counter", "FILLED", **kw))
     comm = dec(r["commission"]) if r.get("commission") is not None else Decimal(0)
     if comm > 0:
         out.add_leg(rec.run_id, _leg(rec, nkey, 2, ts, "time", acct, str(need(r, "commissionAsset")),
                                      -comm, "fee", "spot_commission", "fee", "FILLED", **kw))
+
+
+# ====================================================================== SPEC-003 WP-D
+# Every field name below is VERIFY (from memory), except the Dual Investment fields, which come
+# from the Axioma admin app's reading of /sapi/v1/dci/product/positions on a real account.
+_PASS_PATHS = {"/api/v3/time", "/sapi/v1/account/apiRestrictions", "/api/v3/exchangeInfo"}
+_OPTIONAL_PATHS = {
+    "/sapi/v1/margin/myTrades", "/sapi/v1/margin/borrow-repay", "/sapi/v1/pay/transactions",
+    "/sapi/v1/eth-staking/eth/history/stakingHistory",
+    "/sapi/v1/eth-staking/eth/history/redemptionHistory",
+    "/sapi/v1/eth-staking/eth/history/rewardsHistory",
+}
+_QUOTES = ("USDT", "USDC", "FDUSD", "BUSD")
+_TRANSFER_ACCOUNTS = {          # VERIFY: universal transfer wallet codes -> ledger accounts
+    "MAIN": "binance:spot", "FUNDING": "binance:funding", "UMFUTURE": "binance:usdm",
+    "CMFUTURE": "binance:coinm", "MARGIN": "binance:margin_cross",
+}
+_EARN_ACCOUNTS = {"SPOT": "binance:spot", "FUND": "binance:funding", "FUNDING": "binance:funding"}
+EARN_FINAL = {"SUCCESS", "PAID", "DONE"}
+EARN_PENDING = {"PURCHASING", "REDEEMING", "PROCESSING", "PENDING"}
+
+
+def _rows_of(body: Any, key: str) -> list:
+    """Row list of a dict body (null counts as empty), or [] for any other shape."""
+    rows = body.get(key) if isinstance(body, dict) else None
+    return rows if isinstance(rows, list) else []
+
+
+def _skip_row(rec: RawRecord, out: Out, what: str, status: Any) -> None:
+    out.issue(rec, "info", f"{what} status {str(status)[:30]!r} produces no ledger leg")
+
+
+def _fut_fill(rec: RawRecord, out: Out, r: Any) -> None:
+    """Futures fill: principal (contract quantity), pnl (realizedPnl), fee (commission)."""
+    symbol, tid = str(need(r, "symbol")), need(r, "id")
+    q = dec(need(r, "qty"))
+    ts = to_int(need(r, "time"), "time")
+    buyer = r.get("buyer")
+    if not isinstance(buyer, bool):
+        side = str(need(r, "side")).upper()
+        if side not in ("BUY", "SELL"):
+            raise Bad(f"bad side {side[:10]!r}")
+        buyer = side == "BUY"
+    price = float(dec(need(r, "price")))
+    nkey = f"fill:{symbol}:{tid}"
+    oid = r.get("orderId")
+    kw = dict(symbol=symbol, trade_id=str(tid), order_id=str(oid) if oid is not None else None,
+              price_hint=price)
+    acct = "binance:usdm"
+    # Fill fee and pnl legs are event_type trade on purpose: income COMMISSION and REALIZED_PNL rows
+    # (fapi/v1/income) are the authority for the wallet; typing these fee/realized_pnl would double count.
+    out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "time", acct, f"{symbol}-PERP", q if buyer else -q,
+                                 "trade", "usdm_fill", "principal", "FILLED", **kw))
+    pnl = dec(r["realizedPnl"]) if r.get("realizedPnl") not in (None, "") else Decimal(0)
+    comm_asset = str(r.get("commissionAsset") or "")
+    if pnl != 0:
+        margin = r.get("marginAsset") or next((qa for qa in _QUOTES if symbol.endswith(qa)), None) \
+            or comm_asset
+        if not margin:
+            raise Bad("cannot determine the margin asset of realizedPnl")
+        out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "time", acct, str(margin), pnl, "trade",
+                                     "usdm_fill", "pnl", "FILLED", **kw))
+    comm = dec(r["commission"]) if r.get("commission") not in (None, "") else Decimal(0)
+    if comm != 0:
+        if not comm_asset:
+            raise Bad("missing field commissionAsset")
+        # Sign of `commission` is inconsistent in Binance docs (VERIFY): a fee is always an outflow.
+        out.add_leg(rec.run_id, _leg(rec, nkey, 2, ts, "time", acct, comm_asset, -abs(comm), "trade",
+                                     "usdm_fill", "fee", "FILLED", **kw))
+
+
+def _convert(rec: RawRecord, out: Out, body: Any) -> None:
+    def f(r):
+        status = need(r, "orderStatus")
+        if str(status).upper() != "SUCCESS":
+            return _skip_row(rec, out, "convert", status)
+        fa, ta = str(need(r, "fromAsset")), str(need(r, "toAsset"))
+        fq, tq = dec(need(r, "fromAmount")), dec(need(r, "toAmount"))
+        ts = to_int(need(r, "createTime"), "createTime")
+        oid = r.get("orderId") or r.get("quoteId")
+        if oid is None:
+            raise Bad("missing field orderId")
+        nkey = f"convert:{oid}"
+        # Implicit spread: `ratio` (to per from) is only a hint; no spread leg (SPEC-001 4.3).
+        ratio = float(dec(r["ratio"])) if r.get("ratio") not in (None, "") else None
+        kw = dict(order_id=str(oid), price_hint=ratio, symbol=f"{fa}{ta}")
+        out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "createTime", "binance:spot", fa, -fq, "trade",
+                                     "convert", "principal", str(status), **kw))
+        out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "createTime", "binance:spot", ta, tq, "trade",
+                                     "convert", "counter", str(status), **kw))
+    _items(rec, out, _rows_of(body, "list"), f)
+
+
+def _dust(rec: RawRecord, out: Out, body: Any) -> None:
+    def f(r):
+        tid = need(r, "transId")
+        ts = to_int(need(r, "operateTime"), "operateTime")
+        details = need(r, "userAssetDribbletDetails")
+        if not isinstance(details, list) or not details:
+            raise Bad("no dribblet details")
+        rows = sorted(details, key=lambda d: (str(d.get("fromAsset")), str(d.get("amount")))) \
+            if all(isinstance(d, dict) for d in details) else None
+        if rows is None:
+            raise Bad("bad dribblet detail")
+        nkey = f"dust:{tid}"
+        got = sum((dec(need(d, "transferedAmount")) for d in rows), Decimal(0))
+        fee = sum((dec(d["serviceChargeAmount"]) if d.get("serviceChargeAmount") not in (None, "")
+                   else Decimal(0) for d in rows), Decimal(0))
+        kw = dict(trade_id=str(tid))
+        acct = "binance:spot"
+        # transferedAmount is taken as gross BNB (fee = about 2 % of it, VERIFY): +BNB, -fee in BNB.
+        out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "operateTime", acct, "BNB", got, "trade", "dust",
+                                     "counter", "DONE", **kw))
+        if fee > 0:
+            out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "operateTime", acct, "BNB", -fee, "trade",
+                                         "dust", "fee", "DONE", **kw))
+        for i, d in enumerate(rows):
+            out.add_leg(rec.run_id, _leg(rec, nkey, 2 + i, ts, "operateTime", acct,
+                                         str(need(d, "fromAsset")), -dec(need(d, "amount")), "trade",
+                                         "dust", "principal", "DONE", **kw))
+    _items(rec, out, _rows_of(body, "userAssetDribblets"), f)
+
+
+def _wallet_acct(code: str) -> str:
+    try:
+        return _TRANSFER_ACCOUNTS[code]
+    except KeyError:
+        raise Bad(f"unknown wallet code {code[:20]!r}") from None
+
+
+def _transfer(rec: RawRecord, out: Out, body: Any) -> None:
+    def f(r):
+        ttype = str(r.get("type") or rec.params.get("type") or rec.scope or "")
+        src, _, dst = ttype.partition("_")
+        if not dst:
+            raise Bad(f"bad transfer type {ttype[:30]!r}")
+        status = need(r, "status")
+        if str(status).upper() != "CONFIRMED":
+            return _skip_row(rec, out, "transfer", status)
+        asset, amount = str(need(r, "asset")), dec(need(r, "amount"))
+        ts = to_int(need(r, "timestamp"), "timestamp")
+        tid = r.get("tranId")
+        nkey = f"transfer:{tid}" if tid is not None else f"transfer:{ttype}:{asset}:{amount}:{ts}"
+        sub = f"internal:{ttype}"
+        out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "timestamp", _wallet_acct(src), asset, -amount,
+                                     "transfer", sub, "principal", "CONFIRMED"))
+        out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "timestamp", _wallet_acct(dst), asset, amount,
+                                     "transfer", sub, "counter", "CONFIRMED"))
+    _items(rec, out, _rows_of(body, "rows"), f)
+
+
+def _dividend(rec: RawRecord, out: Out, body: Any) -> None:
+    def f(r):
+        asset, amount = str(need(r, "asset")), dec(need(r, "amount"))
+        ts = to_int(need(r, "divTime"), "divTime")
+        key = r.get("tranId") if r.get("tranId") is not None else r.get("id")
+        nkey = f"dividend:{key}" if key is not None else f"dividend:{asset}:{amount}:{ts}"
+        out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "divTime", "binance:spot", asset, amount,
+                                     "reward", "dividend", "reward", "reward"))
+    _items(rec, out, _rows_of(body, "rows"), f)
+
+
+def _earn_move(rec: RawRecord, out: Out, body: Any) -> None:
+    path = endpoint_path(rec)
+    locked = "/locked/" in path
+    sub_rec = path.endswith("subscriptionRecord")
+    earn_acct = "binance:earn_locked" if locked else "binance:earn_flex"
+
+    def f(r):
+        status = str(need(r, "status")).upper()
+        if status in EARN_FINAL:
+            lab: tuple[str, ...] = ()
+        elif status in EARN_PENDING:
+            lab = labels("NOT_FINAL")
+        else:
+            return _skip_row(rec, out, "earn", status)
+        asset, amount = str(need(r, "asset")), dec(need(r, "amount"))
+        ts = to_int(need(r, "time"), "time")
+        kind = ("locked" if locked else "flex") + ("_sub" if sub_rec else "_redeem")
+        idk = "purchaseId" if sub_rec else "redeemId"
+        key = r.get(idk) if r.get(idk) is not None else r.get("positionId")
+        nkey = f"earn_{kind}:{key}" if key is not None else f"earn_{kind}:{asset}:{amount}:{ts}"
+        other = _EARN_ACCOUNTS.get(str(r.get("sourceAccount" if sub_rec else "destAccount") or "SPOT")
+                                   .upper())
+        if other is None:
+            raise Bad("unknown earn source/destination account")
+        if sub_rec:
+            legs = ((other, -amount, "principal"), (earn_acct, amount, "counter"))
+            sub = "earn_subscribe"
+        else:
+            legs = ((earn_acct, -amount, "principal"), (other, amount, "counter"))
+            sub = "earn_redeem"
+        for i, (acct, q, role) in enumerate(legs):
+            out.add_leg(rec.run_id, _leg(rec, nkey, i, ts, "time", acct, asset, q, "transfer", sub,
+                                         role, status, lab=lab))
+    _items(rec, out, _rows_of(body, "rows"), f)
+
+
+def _decx(v: Any) -> Decimal:
+    """dec() that also accepts a JSON float (the Dual Investment payload type is VERIFY)."""
+    return dec(repr(v)) if isinstance(v, float) else dec(v)
+
+
+def _ms_field(r: dict, key: str) -> int:
+    return to_int(need(r, key), key)
+
+
+def _dci(rec: RawRecord, out: Out, body: Any) -> None:
+    """Dual Investment position -> subscription legs, and (SETTLED only) settlement legs.
+    Fields as read by the Axioma app: id, investCoin, exercisedCoin, subscriptionAmount, subscriptionTime,
+    purchaseStatus, isExercised, settlePrice, settleAsset, settleAmount, settleDate, strikePrice."""
+    def f(r):
+        status = str(need(r, "purchaseStatus"))
+        if status not in ("PURCHASE_SUCCESS", "SETTLED"):
+            return _skip_row(rec, out, "dual investment", status)
+        pid = need(r, "id")
+        coin, amount = str(need(r, "investCoin")), _decx(need(r, "subscriptionAmount"))
+        ts = _ms_field(r, "subscriptionTime")
+        kw = dict(order_id=str(pid), counterparty="binance")
+        nkey = f"dci_sub:{pid}"
+        out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "subscriptionTime", "binance:spot", coin, -amount,
+                                     "transfer", "dci_subscribe", "principal", status, **kw))
+        out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "subscriptionTime", "binance:dci", coin, amount,
+                                     "transfer", "dci_subscribe", "counter", status, **kw))
+        if status != "SETTLED":
+            return
+        sasset, samount = r.get("settleAsset"), r.get("settleAmount")
+        if not sasset or samount in (None, ""):
+            raise Bad("settled position without settleAsset/settleAmount")
+        sasset, samount = str(sasset), _decx(samount)
+        sts = _ms_field(r, "settleDate")
+        exercised = r.get("isExercised")
+        lab: tuple[str, ...] = ()
+        if not isinstance(exercised, bool):
+            exercised, lab = sasset != coin, labels("INFERRED")
+        skey = f"dci_settle:{pid}"
+        if not exercised and sasset == coin:
+            # Returned in the invest coin: principal back, the surplus is interest.
+            out.add_leg(rec.run_id, _leg(rec, skey, 0, sts, "settleDate", "binance:dci", coin, -amount,
+                                         "transfer", "dci_settle", "principal", status, lab=lab, **kw))
+            out.add_leg(rec.run_id, _leg(rec, skey, 1, sts, "settleDate", "binance:spot", coin, amount,
+                                         "transfer", "dci_settle", "counter", status, lab=lab, **kw))
+            if samount != amount:
+                out.add_leg(rec.run_id, _leg(rec, f"dci_interest:{pid}", 0, sts, "settleDate",
+                                             "binance:spot", coin, samount - amount, "interest",
+                                             "dci_interest", "reward", status, lab=lab, **kw))
+        else:
+            # Exercised: the product pays in the target coin; implicit conversion at settlePrice.
+            hint = None
+            try:
+                hint = float(dec(r["settlePrice"])) if r.get("settlePrice") not in (None, "") else None
+            except Bad:
+                hint = None
+            out.add_leg(rec.run_id, _leg(rec, skey, 0, sts, "settleDate", "binance:dci", coin, -amount,
+                                         "transfer", "dci_settle", "principal", status, lab=lab,
+                                         price_hint=hint, **kw))
+            out.add_leg(rec.run_id, _leg(rec, skey, 1, sts, "settleDate", "binance:spot", sasset,
+                                         samount, "transfer", "dci_settle", "counter", status, lab=lab,
+                                         price_hint=hint, **kw))
+    _items(rec, out, _rows_of(body, "list"), f)
+
+
+def _fiat(rec: RawRecord, out: Out, body: Any) -> None:
+    """/fiat/orders: deposit (transactionType 0) / withdrawal (1). /fiat/payments: buy (0) / sell (1).
+    Amount semantics (net vs gross of totalFee) are VERIFY. Fiat sits in binance:spot (no fiat account)."""
+    path = endpoint_path(rec)
+    orders = path.endswith("/orders")
+    ttype = str(rec.params.get("transactionType", ""))
+    if ttype not in ("0", "1"):
+        raise Bad("missing transactionType in request params")
+    deposit_or_buy = ttype == "0"
+    acct = "binance:spot"
+
+    def f(r):
+        status = str(need(r, "status"))
+        if status.lower() not in ("successful", "completed"):
+            return _skip_row(rec, out, "fiat", status)
+        ono = str(need(r, "orderNo"))
+        fiat = str(need(r, "fiatCurrency"))
+        fee = dec(r["totalFee"]) if r.get("totalFee") not in (None, "") else Decimal(0)
+        ts = to_int(need(r, "createTime"), "createTime")
+        if orders:
+            nkey = f"fiat_order:{ono}"
+            if deposit_or_buy:
+                gross = dec(r["indicatedAmount"]) if r.get("indicatedAmount") not in (None, "") \
+                    else dec(need(r, "amount")) + fee
+                out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "createTime", acct, fiat, gross, "deposit",
+                                             "fiat_deposit", "principal", status, order_id=ono))
+                if fee > 0:
+                    out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "createTime", acct, fiat, -fee, "trade",
+                                                 "fiat_deposit", "fee", status, order_id=ono))
+            else:
+                out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "createTime", acct, fiat,
+                                             -dec(need(r, "amount")), "withdrawal", "fiat", "principal",
+                                             status, order_id=ono))
+                if fee > 0:
+                    out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "createTime", acct, fiat, -fee, "fee",
+                                                 "fiat_fee", "fee", status, order_id=ono))
+            return
+        crypto = str(need(r, "cryptoCurrency"))
+        src, got = dec(need(r, "sourceAmount")), dec(need(r, "obtainAmount"))
+        nkey = f"fiat_payment:{ono}"
+        sgn = 1 if deposit_or_buy else -1
+        sub = "fiat_buy" if deposit_or_buy else "fiat_sell"
+        price = float(dec(r["price"])) if r.get("price") not in (None, "") else None
+        kw = dict(order_id=ono, price_hint=price, symbol=f"{crypto}{fiat}")
+        out.add_leg(rec.run_id, _leg(rec, nkey, 0, ts, "createTime", acct, crypto, sgn * got, "trade", sub,
+                                     "principal", status, **kw))
+        out.add_leg(rec.run_id, _leg(rec, nkey, 1, ts, "createTime", acct, fiat, -sgn * src, "trade", sub,
+                                     "counter", status, **kw))
+        if fee > 0:
+            out.add_leg(rec.run_id, _leg(rec, nkey, 2, ts, "createTime", acct, fiat, -fee, "trade", sub,
+                                         "fee", status, **kw))
+    _items(rec, out, _rows_of(body, "data"), f)
+
+
+_WP_D_DISPATCH = {
+    "/sapi/v1/convert/tradeFlow": _convert,
+    "/sapi/v1/asset/dribblet": _dust,
+    "/sapi/v1/asset/transfer": _transfer,
+    "/sapi/v1/asset/assetDividend": _dividend,
+    "/sapi/v1/simple-earn/flexible/history/subscriptionRecord": _earn_move,
+    "/sapi/v1/simple-earn/flexible/history/redemptionRecord": _earn_move,
+    "/sapi/v1/simple-earn/locked/history/subscriptionRecord": _earn_move,
+    "/sapi/v1/simple-earn/locked/history/redemptionRecord": _earn_move,
+    "/sapi/v1/dci/product/positions": _dci,
+    "/sapi/v1/fiat/orders": _fiat,
+    "/sapi/v1/fiat/payments": _fiat,
+}

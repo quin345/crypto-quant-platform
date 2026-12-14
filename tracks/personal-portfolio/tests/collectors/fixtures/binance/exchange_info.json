@@ -1,0 +1,43 @@
+{
+ "_note": "synthetic, from memory; VERIFY (no real data)",
+ "body": {
+  "serverTime": 1764547200000,
+  "symbols": [
+   {
+    "baseAsset": "BTC",
+    "quoteAsset": "USDT",
+    "status": "TRADING",
+    "symbol": "BTCUSDT"
+   },
+   {
+    "baseAsset": "ETH",
+    "quoteAsset": "USDT",
+    "status": "TRADING",
+    "symbol": "ETHUSDT"
+   },
+   {
+    "baseAsset": "BNB",
+    "quoteAsset": "USDT",
+    "status": "TRADING",
+    "symbol": "BNBUSDT"
+   },
+   {
+    "baseAsset": "USDC",
+    "quoteAsset": "USDT",
+    "status": "TRADING",
+    "symbol": "USDCUSDT"
+   },
+   {
+    "baseAsset": "ETH",
+    "quoteAsset": "BTC",
+    "status": "TRADING",
+    "symbol": "ETHBTC"
+   }
+  ],
+  "timezone": "UTC"
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/api/v3/exchangeInfo",
+ "status": 200
+}

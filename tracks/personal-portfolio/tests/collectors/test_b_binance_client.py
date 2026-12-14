@@ -179,7 +179,8 @@ def test_auth_failure_aborts_remaining_signed_ticker_still_ok(kit):
     sink, summary = run_binance(kit, t)
     ticker = sink.by(endpoint="GET /api/v3/ticker/price")
     assert len(ticker) == 1 and ticker[0].status == "ok"
-    signed = sink.by(source="binance_signed")
+    gate, *signed = sink.by(source="binance_signed")      # SPEC-003: the key gate is the first signed call
+    assert gate.endpoint == "GET /sapi/v1/account/apiRestrictions" and gate.status == "ok"
     assert signed[0].status == "error" and signed[0].error.startswith("auth failed (code -2015)")
     assert "9.9.9.9" not in signed[0].error
     assert len(signed) > 5 and all(r.status == "skipped" for r in signed[1:])

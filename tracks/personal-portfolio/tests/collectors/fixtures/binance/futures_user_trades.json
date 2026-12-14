@@ -1,0 +1,8 @@
+{
+ "_note": "synthetic, from memory; VERIFY (no real data)",
+ "body": [],
+ "headers": {},
+ "method": "GET",
+ "path": "/fapi/v1/userTrades",
+ "status": 200
+}

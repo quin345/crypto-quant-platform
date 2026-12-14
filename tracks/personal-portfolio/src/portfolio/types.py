@@ -221,6 +221,45 @@ class WalletConfig:
     address: str                    # lowercase
     networks: tuple[str, ...]       # NetworkConfig.key values
 
+# --- SPEC-003 WP-D additions (purely additive config; every window/limit is VERIFY) ---
+HISTORY_PRODUCTS = ("futures_trades", "convert", "dust", "transfer", "dividend", "earn_history",
+                    "dci", "fiat")
+HISTORY_OPTIONAL_PRODUCTS = ("margin_trades", "margin_borrow_repay", "pay", "eth_staking")
+HISTORY_WINDOW_DAYS = {                     # VERIFY every value against Binance docs
+    "futures_user_trades": 7, "convert": 30, "dribblet": 90, "transfer": 30, "dividend": 90,
+    "earn_subscriptions": 90, "earn_redemptions": 90, "fiat_orders": 90, "fiat_payments": 90,
+    "margin_trades": 30, "margin_borrow_repay": 30, "pay": 90, "eth_staking": 90,
+}
+HISTORY_PAGE_SIZES = {                      # VERIFY: per-request row limits
+    "futures_user_trades": 1000, "convert": 1000, "transfer": 100, "dividend": 500,
+    "earn_history": 100, "fiat": 500, "dci": 100, "margin_trades": 500,
+    "margin_borrow_repay": 100, "pay": 100, "eth_staking": 100,
+}
+HISTORY_TRANSFER_TYPES = (                  # VERIFY: /sapi/v1/asset/transfer `type` values
+    "MAIN_UMFUTURE", "UMFUTURE_MAIN", "MAIN_FUNDING", "FUNDING_MAIN", "FUNDING_UMFUTURE",
+    "UMFUTURE_FUNDING", "MAIN_MARGIN", "MARGIN_MAIN",
+)
+
+
+@dataclass(frozen=True)
+class BinanceHistoryConfig:
+    history_start: str | None = None        # "YYYY-MM-DD" (UTC); replaces history_lookback_days as horizon
+    empty_windows_to_stop: int = 0          # 0 = off; N > 0 with history_start unset = walk back, stop after N empty
+    max_lookback_days: int = 3650           # hard cap of the walk-back
+    request_budget: int = 5000              # signed requests per run; the rest is SKIPPED
+    products: tuple[str, ...] = HISTORY_PRODUCTS
+    optional_products: tuple[str, ...] = ()
+    window_days: dict[str, int] = field(default_factory=lambda: dict(HISTORY_WINDOW_DAYS))
+    page_sizes: dict[str, int] = field(default_factory=lambda: dict(HISTORY_PAGE_SIZES))
+    transfer_types: tuple[str, ...] = HISTORY_TRANSFER_TYPES
+    discover_from_history: bool = True      # spot symbols from assets seen in history
+    probe_delisted: bool = True             # probe candidate pairs absent from exchangeInfo
+    futures_symbols_extra: tuple[str, ...] = ()
+    margin_symbols: tuple[str, ...] = ()
+    gate_extra_forbidden: tuple[str, ...] = ()   # extra apiRestrictions fields that must be false
+    gate_require_ip_restrict: bool = False       # stricter: refuse a key without IP restriction
+
+
 @dataclass(frozen=True)
 class BinanceConfig:
     enabled: bool
@@ -239,6 +278,7 @@ class BinanceConfig:
     spot_trades_max_pages: int
     futures_enabled: bool
     earn_enabled: bool
+    history: BinanceHistoryConfig = field(default_factory=BinanceHistoryConfig)   # SPEC-003 WP-D
 
 @dataclass(frozen=True)
 class PricingConfig:

@@ -101,9 +101,12 @@ def count_rows(body: Any) -> int:
     if isinstance(body, list):
         return len(body)
     if isinstance(body, dict):
-        for k in ("rows", "balances", "assets"):
+        # "list", "data" and "userAssetDribblets" are the SPEC-003 WP-D row containers (null = empty).
+        for k in ("rows", "balances", "assets", "list", "data", "userAssetDribblets"):
             if isinstance(body.get(k), list):
                 return len(body[k])
+            if k in ("list", "data") and k in body and body[k] is None:
+                return 0
     return 1
 
 

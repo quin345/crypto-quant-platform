@@ -1,0 +1,20 @@
+{
+ "_note": "synthetic, from memory; VERIFY (no real data)",
+ "body": {
+  "createTime": 1700000000000,
+  "enableFutures": false,
+  "enableInternalTransfer": false,
+  "enableMargin": false,
+  "enablePortfolioMarginTrading": false,
+  "enableReading": true,
+  "enableSpotAndMarginTrading": false,
+  "enableVanillaOptions": false,
+  "enableWithdrawals": false,
+  "ipRestrict": true,
+  "permitsUniversalTransfer": false
+ },
+ "headers": {},
+ "method": "GET",
+ "path": "/sapi/v1/account/apiRestrictions",
+ "status": 200
+}

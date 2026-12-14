@@ -20,6 +20,15 @@ class Endpoint:
     page_size: int = 0
     window_key: str | None = None   # BinanceConfig.window_days key
     fallback_path: str | None = None
+    # --- SPEC-003 WP-D additions (defaults keep the SPEC-002 endpoints unchanged) ---
+    hist_window_key: str | None = None   # BinanceHistoryConfig.window_days key
+    page_key: str | None = None          # BinanceHistoryConfig.page_sizes key (page_size is the default)
+    product: str | None = None           # BinanceHistoryConfig.products / optional_products member
+    rows_key: str = "rows"               # key of the row list in a dict body
+    time_key: str = "time"               # row field of the time cursor
+    page_param: str = "current"          # current_size paging: page index param (1-based)
+    size_param: str = "size"             # current_size paging: page size param
+    window_params: tuple[str, str] = ("startTime", "endTime")
 
 
 ENDPOINTS: dict[str, Endpoint] = {e.key: e for e in (
@@ -46,6 +55,62 @@ ENDPOINTS: dict[str, Endpoint] = {e.key: e for e in (
     Endpoint("earn_locked_rewards", "GET", "/sapi/v1/simple-earn/locked/history/rewardsRecord",
              "spot", "history", "locked", "current_size", 100, "earn_locked_rewards"),
     Endpoint("my_trades", "GET", "/api/v3/myTrades", "spot", "history", "", "from_id", 1000),
+    # ---- SPEC-003 WP-D. Every path, window, page size and parameter name below is VERIFY. ----
+    Endpoint("api_restrictions", "GET", "/sapi/v1/account/apiRestrictions", "spot", "meta",
+             "api_key", "none"),                                              # VERIFY
+    Endpoint("fut_user_trades", "GET", "/fapi/v1/userTrades", "futures", "history", "", "time_cursor",
+             1000, None, None, "futures_user_trades", "futures_user_trades", "futures_trades"),  # VERIFY 7 d
+    Endpoint("convert_flow", "GET", "/sapi/v1/convert/tradeFlow", "spot", "history", "all",
+             "time_cursor", 1000, None, None, "convert", "convert", "convert",
+             rows_key="list", time_key="createTime"),                         # VERIFY 30 d
+    Endpoint("dribblet", "GET", "/sapi/v1/asset/dribblet", "spot", "history", "all", "none", 0,
+             None, None, "dribblet", None, "dust", rows_key="userAssetDribblets"),   # VERIFY
+    Endpoint("asset_transfer", "GET", "/sapi/v1/asset/transfer", "spot", "history", "", "current_size",
+             100, None, None, "transfer", "transfer", "transfer"),            # VERIFY per `type`
+    Endpoint("asset_dividend", "GET", "/sapi/v1/asset/assetDividend", "spot", "history", "all",
+             "time_cursor", 500, None, None, "dividend", "dividend", "dividend",
+             time_key="divTime"),                                             # VERIFY
+    Endpoint("earn_flex_subs", "GET", "/sapi/v1/simple-earn/flexible/history/subscriptionRecord",
+             "spot", "history", "flexible", "current_size", 100, None, None, "earn_subscriptions",
+             "earn_history", "earn_history"),                                 # VERIFY
+    Endpoint("earn_flex_redeem", "GET", "/sapi/v1/simple-earn/flexible/history/redemptionRecord",
+             "spot", "history", "flexible", "current_size", 100, None, None, "earn_redemptions",
+             "earn_history", "earn_history"),                                 # VERIFY
+    Endpoint("earn_locked_subs", "GET", "/sapi/v1/simple-earn/locked/history/subscriptionRecord",
+             "spot", "history", "locked", "current_size", 100, None, None, "earn_subscriptions",
+             "earn_history", "earn_history"),                                 # VERIFY
+    Endpoint("earn_locked_redeem", "GET", "/sapi/v1/simple-earn/locked/history/redemptionRecord",
+             "spot", "history", "locked", "current_size", 100, None, None, "earn_redemptions",
+             "earn_history", "earn_history"),                                 # VERIFY
+    # Dual Investment: no time window; pageIndex/pageSize, rows under `list` (request shape and
+    # response fields taken from the Axioma admin app, the one endpoint verified on a real account).
+    Endpoint("dci_positions", "GET", "/sapi/v1/dci/product/positions", "spot", "history", "all",
+             "current_size", 100, None, None, None, "dci", "dci",
+             rows_key="list", page_param="pageIndex", size_param="pageSize"),
+    Endpoint("fiat_orders", "GET", "/sapi/v1/fiat/orders", "spot", "history", "", "current_size", 500,
+             None, None, "fiat_orders", "fiat", "fiat", rows_key="data", page_param="page",
+             size_param="rows", window_params=("beginTime", "endTime")),      # VERIFY; transactionType 0/1
+    Endpoint("fiat_payments", "GET", "/sapi/v1/fiat/payments", "spot", "history", "", "current_size",
+             500, None, None, "fiat_payments", "fiat", "fiat", rows_key="data", page_param="page",
+             size_param="rows", window_params=("beginTime", "endTime")),      # VERIFY; transactionType 0/1
+    # ---- optional products (off by default), VERIFY everything ----
+    Endpoint("margin_trades", "GET", "/sapi/v1/margin/myTrades", "spot", "history", "", "time_cursor",
+             500, None, None, "margin_trades", "margin_trades", "margin_trades"),
+    Endpoint("margin_borrow_repay", "GET", "/sapi/v1/margin/borrow-repay", "spot", "history", "",
+             "current_size", 100, None, None, "margin_borrow_repay", "margin_borrow_repay",
+             "margin_borrow_repay"),
+    Endpoint("pay_transactions", "GET", "/sapi/v1/pay/transactions", "spot", "history", "all",
+             "time_cursor", 100, None, None, "pay", "pay", "pay", rows_key="data",
+             time_key="transactionTime", window_params=("startTimestamp", "endTimestamp")),
+    Endpoint("eth_staking", "GET", "/sapi/v1/eth-staking/eth/history/stakingHistory", "spot",
+             "history", "stake", "current_size", 100, None, None, "eth_staking", "eth_staking",
+             "eth_staking"),
+    Endpoint("eth_redemption", "GET", "/sapi/v1/eth-staking/eth/history/redemptionHistory", "spot",
+             "history", "redeem", "current_size", 100, None, None, "eth_staking", "eth_staking",
+             "eth_staking"),
+    Endpoint("eth_rewards", "GET", "/sapi/v1/eth-staking/eth/history/rewardsHistory", "spot",
+             "history", "rewards", "current_size", 100, None, None, "eth_staking", "eth_staking",
+             "eth_staking"),
 )}
 
 FLEX_REWARD_TYPES = ("BONUS", "REALTIME", "REWARDS")
@@ -54,9 +119,13 @@ TRADES_PAGE = 1000
 
 def plan_windows(now_ms: int, lookback_days: int, window_days: int) -> list[tuple[int, int]]:
     """Consecutive [s, min(s + W*day - 1, now)] windows from horizon_start to now (inclusive)."""
-    start = now_ms - lookback_days * DAY_MS
+    return plan_windows_from(now_ms - lookback_days * DAY_MS, now_ms, window_days)
+
+
+def plan_windows_from(start_ms: int, now_ms: int, window_days: int) -> list[tuple[int, int]]:
+    """Same as plan_windows with an explicit horizon start (SPEC-003 `history_start`)."""
     out: list[tuple[int, int]] = []
-    s = start
+    s = start_ms
     while s <= now_ms:
         e = min(s + window_days * DAY_MS - 1, now_ms)
         out.append((s, e))
@@ -64,12 +133,22 @@ def plan_windows(now_ms: int, lookback_days: int, window_days: int) -> list[tupl
     return out
 
 
+def walk_back_windows(now_ms: int, window_days: int, max_days: int):
+    """Newest-first windows ending at now, going back at most max_days (SPEC-003 section 3.3)."""
+    floor = now_ms - max_days * DAY_MS
+    e = now_ms
+    while e >= floor:
+        s = max(e - window_days * DAY_MS + 1, floor)
+        yield (s, e)
+        e = s - 1
+
+
 def initial_params(ep: Endpoint, window: tuple[int, int] | None) -> dict[str, Any]:
     p: dict[str, Any] = {}
     if window is not None:
-        p["startTime"], p["endTime"] = window
+        p[ep.window_params[0]], p[ep.window_params[1]] = window
     if ep.paging == "current_size":
-        p["current"], p["size"] = 1, ep.page_size
+        p[ep.page_param], p[ep.size_param] = 1, ep.page_size
     elif ep.paging == "offset":
         p["limit"], p["offset"] = ep.page_size, 0
     elif ep.paging == "time_cursor":
@@ -77,10 +156,15 @@ def initial_params(ep: Endpoint, window: tuple[int, int] | None) -> dict[str, An
     return p
 
 
-def extract_rows(paging: str, body: Any) -> list | None:
-    """Row list of a page, or None if the body has an unexpected shape."""
-    if paging == "current_size":
-        rows = body.get("rows") if isinstance(body, dict) else None
+def extract_rows(paging: str, body: Any, rows_key: str = "rows") -> list | None:
+    """Row list of a page, or None if the body has an unexpected shape.
+    A dict body whose rows_key is null (Binance fiat/pay when empty) is an empty page."""
+    if paging == "current_size" or (paging == "time_cursor" and isinstance(body, dict)):
+        if not isinstance(body, dict):
+            return None
+        rows = body.get(rows_key)
+        if rows is None and rows_key in body:
+            return []
         return rows if isinstance(rows, list) else None
     if paging in ("offset", "time_cursor", "from_id"):
         return body if isinstance(body, list) else None
@@ -93,14 +177,15 @@ def next_page_params(ep: Endpoint, params: Mapping[str, Any], rows: list) -> dic
         return None
     nxt = dict(params)
     if ep.paging == "current_size":
-        nxt["current"] = int(params["current"]) + 1
+        nxt[ep.page_param] = int(params[ep.page_param]) + 1
     elif ep.paging == "offset":
         nxt["offset"] = int(params["offset"]) + ep.page_size
     elif ep.paging == "time_cursor":
-        times = [r["time"] for r in rows if isinstance(r, dict) and isinstance(r.get("time"), int)]
+        times = [r[ep.time_key] for r in rows
+                 if isinstance(r, dict) and isinstance(r.get(ep.time_key), int)]
         if not times:
             return None
-        nxt["startTime"] = max(times) + 1
+        nxt[ep.window_params[0]] = max(times) + 1
     else:
         return None
     return nxt
