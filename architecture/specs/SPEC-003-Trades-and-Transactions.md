@@ -280,3 +280,15 @@ Corrections found by running the collectors against the Owner's account. Each en
 | Etherscan key on the free plan | Verified per chain: Ethereum, Arbitrum and Polygon work; BNB Chain, Base and Optimism are refused ("Free API access is not supported for this chain"). Recorded as `UNSUPPORTED` rows, not as errors |
 | Solana `getTransaction` | Corrected: the wallet had a version-1 transaction; the node refused it with -32015 until `maxSupportedTransactionVersion` was 1. The setting is a maximum, so legacy and v0 still work. The constant is now 1 |
 | Result | 52 wallet legs (46 Solana, 6 Ethereum): swaps inferred, network fees, SOL and SPL transfers, native and internal-call transfers; Arbitrum history empty; BNB Chain history unavailable on the free plan |
+
+### 2026-12-14, BNB Chain history by manual import (free alternative to a paid explorer plan)
+
+| Item | Result |
+|---|---|
+| Keyless sources for BNB Chain | None complete: the old BscScan API redirects to Etherscan; Blockscout has no public BNB host; public RPC nodes refuse log queries without a token contract, cap a request at 50,000 blocks (about 6 hours at 0.45 s per block) and need a personal token for old blocks |
+| Chosen path | The owner exports the BscScan "Transactions" CSV (free account) into `<data root>/imports/`; `python -m portfolio import` parses it into one raw record (`csv_import`, file name and sha256 kept), `build` normalises it |
+| Cross-check | The file had 74 sent transactions, equal to the address's on-chain nonce (74) |
+| Legs | BNB transfers (`native`), gas (`gas`), approvals and contract calls (labelled `PARTIAL_HISTORY`, since token and internal transfers are other exports), reverted transactions (gas only, status failed). All labelled `MANUAL_IMPORT` |
+| Run handling | An import is attached to the newest existing run, so it never becomes the "latest run" that snapshots are built from |
+| Not covered yet | The Internal Txns and BEP-20 Token Txns exports (other headers); they are refused with a clear message until imported by a later change |
+| Display | BscScan prints tiny amounts compactly (`0.0₃1` = 0.0001); parsed exactly |

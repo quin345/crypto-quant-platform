@@ -218,7 +218,7 @@ erDiagram
 | Enumeration | Values |
 | --- | --- |
 | Venue | `binance` and the networks (`ethereum`, `bsc`, `arbitrum`, `base`, ...; `solana` **(SPEC-003)**) in the network field |
-| Source | `binance_signed`, `binance_public`, `rpc`, `sample`; **(SPEC-003)** adds the Etherscan and Solana RPC sources as additive values |
+| Source | `binance_signed`, `binance_public`, `rpc`, `sample`; **(SPEC-003)** adds `etherscan`, the Solana RPC source and `csv_import` (manual explorer export) as additive values |
 | RawStatus | `ok`, `error`, `unsupported`, `skipped` |
 | CoverageKind | `balance`, `history`, `price`, `rate`, `lp`, `discovery`, `contract_check`, `meta` |
 | CoverageStatus | `ok`, `empty`, `truncated`, `error`, `unsupported`, `skipped` |

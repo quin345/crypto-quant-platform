@@ -12,6 +12,7 @@ The data root must be outside any git working tree (the tool refuses otherwise).
 <data root>/                       directories mode 0700
 ├── config.toml                    settings and public addresses, no secrets
 ├── .env                           API keys, mode 0600 (BINANCE_*, ETHERSCAN_API_KEY, optional provider key)
+├── imports/                       CSV exports the owner drops in (never modified); imports/bnb/*.csv
 ├── raw/                           L1, append-only
 │   └── <run_id>/
 │       └── <source>/
@@ -111,7 +112,7 @@ Validation happens before writing: a null in a non-nullable column, or a wrong t
 
 | Item | Physical form |
 | --- | --- |
-| New raw sources | directories `raw/<run_id>/<source>/` for the Etherscan and Solana sources (additive values of the `Source` enum) |
+| New raw sources | directories `raw/<run_id>/<source>/` for the Etherscan, Solana and `csv_import` sources (additive values of the `Source` enum). A `csv_import` record is one parsed export (rows as JSON, file name and sha256) and is attached to the newest run |
 | Ledger rows for the new sources | same `normalized/ledger.parquet` and schema; no new row type |
 | Derived tables (Activity, Fill, Transfer, InternalMatch, CostSummary, RealizedResult and their helpers) | written at `dashboard` time to `reports/trades_<table>.csv` and `.parquet` (unmasked, mode 0600, full rows): `trades_activity`, `trades_fills`, `trades_transfers`, `trades_unmatched_internal`, `trades_costs`, `trades_cost_share`, `trades_realized`, `trades_spot_disposals`. Tables with no rows have a CSV header only |
 | Dashboard | the same `reports/dashboard.html` with the Trades and Transactions section; at most `activity_embed_rows` (default 5,000) detail rows per table are embedded, the full tables are the CSV files |

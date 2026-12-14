@@ -155,6 +155,33 @@ def _trades_view(paths: Any, cfg: Any) -> Any:
         return None
 
 
+def _do_import(args: argparse.Namespace, paths: Any, cfg: Any) -> int:
+    """Parse each CSV into a raw record (raw/<run>/csv_import/NNNNNN.json). Run `build` afterwards to normalize."""
+    from portfolio.imports.bscscan import import_txlist
+    from portfolio.raw_store import RawStore
+    from portfolio.timeutil import new_run_id, now_ms
+
+    files = [Path(f) for f in args.files] or sorted((paths.root / "imports").rglob("*.csv"))
+    if not files:
+        print(f"import: no CSV files given and none under {paths.root / 'imports'}", file=sys.stderr)
+        return EXIT_NODATA
+    store = RawStore(paths.raw)
+    now = now_ms()
+    # An import must not become the "latest run": snapshots and the dashboard are built from the latest collection run, and
+    # an import-only run has no balances. So the files are attached to the newest existing run (a new run only if none).
+    existing = store.run_ids()
+    run_id = existing[-1] if existing else new_run_id(now, existing)
+    seq0 = sum(1 for _ in store.iter_records(run_id=run_id, source="csv_import"))
+    for i, f in enumerate(files):
+        seq = seq0 + i
+        res = import_txlist(cfg, f, run_id=run_id, seq=seq, now_ms=now, network=args.network)
+        store.write(res.record)
+        print(f"import: {f.name}: {res.rows} rows for wallet {res.wallet_label!r}: {res.sent} sent, "
+              f"{res.received} received, {res.failed} failed")
+    print(f"import: attached to run {run_id}; now run: python -m portfolio build")
+    return EXIT_OK
+
+
 def _do_demo(args: argparse.Namespace) -> int:
     from portfolio.dashboard.render import render_dashboard
     from portfolio.dashboard.sample import sample_model, sample_trades_view
@@ -193,6 +220,10 @@ def _build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("run", parents=[_common(top=False)], help="collect, build, dashboard")
     scope(r)
     r.add_argument("--out", metavar="PATH", default=None)
+    imp = sub.add_parser("import", parents=[_common(top=False)],
+                         help="import BscScan Transactions CSV exports (BNB Chain history), then run build")
+    imp.add_argument("files", nargs="*", metavar="FILE", help="default: every *.csv under <data root>/imports")
+    imp.add_argument("--network", default="bsc", help="network name written to the ledger (default bsc)")
     demo = sub.add_parser("demo", parents=[_common(top=False)], help="render sample data; needs no data root or config")
     demo.add_argument("--out", metavar="PATH", required=True)
     return p
@@ -213,6 +244,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _do_collect(args, paths, cfg)
         if args.command == "build":
             return _do_build(args, paths, cfg)
+        if args.command == "import":
+            return _do_import(args, paths, cfg)
         if args.command == "dashboard":
             return _do_dashboard(args, paths, cfg)
         # run: dashboard is still rendered after collect errors, but not after CollectAbort

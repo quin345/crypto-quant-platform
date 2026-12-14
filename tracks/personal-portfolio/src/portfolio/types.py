@@ -42,6 +42,7 @@ class Source(StrEnum):
     BINANCE_PUBLIC = "binance_public"
     RPC = "rpc"
     ETHERSCAN = "etherscan"     # SPEC-003 WP-E (additive)
+    CSV_IMPORT = "csv_import"   # SPEC-003 manual import of explorer CSV exports (additive)
     SAMPLE = "sample"
 
 class RawStatus(StrEnum):
@@ -155,6 +156,7 @@ class Label(StrEnum):
     LP_CLOSED = "LP_CLOSED"
     NOT_FINAL = "NOT_FINAL"
     PARTIAL_HISTORY = "PARTIAL_HISTORY"
+    MANUAL_IMPORT = "MANUAL_IMPORT"      # SPEC-003 (additive): row came from a CSV the owner imported
     PARTIAL_SNAPSHOT = "PARTIAL_SNAPSHOT"
     EIP1967_PROXY = "EIP1967_PROXY"
     PROXY_NOT_ASSESSED = "PROXY_NOT_ASSESSED"
