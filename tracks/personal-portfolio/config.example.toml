@@ -67,3 +67,11 @@ note = "Unsolicited token; do not interact"
 label = "main"
 address = "0x0000000000000000000000000000000000000000"   # your public address
 networks = ["ethereum", "bsc", "arbitrum", "robinhood"]
+
+# ---- SPEC-003 WP-G: Trades and Transactions dashboard section -------------------------------
+[trades]
+activity_embed_rows = 5000          # newest detail rows embedded per table; the rest only in CSV/Parquet
+page_size = 50                      # rows per page in the browser
+match_time_tolerance_minutes = 120  # fallback window for pairing a withdrawal with a deposit
+match_amount_tolerance = 0.001      # fallback relative amount tolerance (pairs are flagged INFERRED)
+# ---- end SPEC-003 WP-G ----------------------------------------------------------------------

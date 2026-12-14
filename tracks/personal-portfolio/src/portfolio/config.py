@@ -6,6 +6,7 @@ import logging
 import re
 import tomllib
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from portfolio.defaults import DEFAULT_NETWORKS, DEFAULT_WINDOW_DAYS
@@ -21,7 +22,7 @@ _KEY_RE = re.compile(r"^[a-z0-9_]+$")
 _ADDR_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _FILE_RE = re.compile(r"^[A-Za-z0-9._-]+\.html$")
 
-_TOP_KEYS = {"schema_version", "general", "pricing", "binance", "networks", "wallets"}
+_TOP_KEYS = {"schema_version", "general", "pricing", "binance", "networks", "wallets", "trades"}
 _GENERAL_KEYS = {"mask_addresses", "concentration_warn_share", "custody_warn_share", "low_base_usd",
                  "stale_after_hours", "dust_usd", "top_assets_in_chart", "dashboard_filename"}
 _PRICING_KEYS = {"public_base_url", "quote", "usdt_usd_symbols", "stablecoins"}
@@ -348,6 +349,7 @@ def parse_config(text: str) -> AppConfig:
     binance = _binance(_table(doc.get("binance", {}), "[binance]"))
     networks, known = _networks(_table(doc.get("networks", {}), "[networks]"))
     wallets = _wallets(doc.get("wallets", []), networks, known)
+    _trades(_table(doc.get("trades", {}), "[trades]"))      # validated here, read via load_trades_settings
     return AppConfig(schema_version=1, general=general, pricing=pricing, binance=binance,
                      networks=networks, wallets=wallets)
 
@@ -361,3 +363,52 @@ def load_config(paths: Paths) -> AppConfig:
     except OSError as e:
         raise ConfigError(f"cannot read config file: {e.strerror or e}") from None
     return parse_config(text)
+
+
+# ---------------------------------------------------------------- SPEC-003 WP-G: [trades] section
+# Settings for the Trades and Transactions dashboard section. Kept out of AppConfig (SPEC-002
+# contract row types do not change); read with `load_trades_settings` / `parse_trades_settings`.
+_TRADES_KEYS = {"activity_embed_rows", "page_size", "match_time_tolerance_minutes",
+                "match_amount_tolerance"}
+
+
+@dataclass(frozen=True)
+class TradesSettings:
+    activity_embed_rows: int = 5000          # newest detail rows embedded per table
+    page_size: int = 50                      # rows per page in the browser
+    match_time_tolerance_minutes: int = 120  # internal-match fallback window
+    match_amount_tolerance: float = 0.001    # internal-match fallback, relative
+
+
+def _trades(t: Mapping[str, Any]) -> TradesSettings:
+    w = "[trades]"
+    _only(t, _TRADES_KEYS, w)
+    d = TradesSettings()
+    s = TradesSettings(
+        activity_embed_rows=_get(t, "activity_embed_rows", int, d.activity_embed_rows, w),
+        page_size=_get(t, "page_size", int, d.page_size, w),
+        match_time_tolerance_minutes=_get(t, "match_time_tolerance_minutes", int,
+                                          d.match_time_tolerance_minutes, w),
+        match_amount_tolerance=_get(t, "match_amount_tolerance", float, d.match_amount_tolerance, w))
+    _range(s.activity_embed_rows, 0, None, "activity_embed_rows", w)
+    _range(s.page_size, 1, 1000, "page_size", w)
+    _range(s.match_time_tolerance_minutes, 0, None, "match_time_tolerance_minutes", w)
+    _range(s.match_amount_tolerance, 0.0, 1.0, "match_amount_tolerance", w)
+    return s
+
+
+def parse_trades_settings(text: str) -> TradesSettings:
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"config.toml is not valid TOML: {e}") from None
+    return _trades(_table(doc.get("trades", {}), "[trades]"))
+
+
+def load_trades_settings(paths: Paths) -> TradesSettings:
+    try:
+        return parse_trades_settings(paths.config_file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return TradesSettings()
+    except OSError as e:
+        raise ConfigError(f"cannot read config file: {e.strerror or e}") from None

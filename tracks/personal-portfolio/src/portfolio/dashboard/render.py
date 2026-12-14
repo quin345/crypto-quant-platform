@@ -8,18 +8,25 @@ from __future__ import annotations
 
 import html
 import re
-from typing import Iterable, Sequence
+from decimal import Decimal
+from typing import TYPE_CHECKING, Iterable, Sequence
 
 from portfolio.dashboard import fmt, svg
 from portfolio.dashboard.style import CSS
+from portfolio.dashboard.trades_js import JS, JS_HASH, TRADES_CSS
 from portfolio.types import (
     AllocationSlice, CoverageView, DashboardModel, GapView, HoldingView, LpView,
 )
+
+if TYPE_CHECKING:  # the Trades view is additive and optional; no import cost for plain renders
+    from portfolio.model import TradesView
 
 CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
 SAMPLE_BANNER = "SAMPLE DATA — synthetic numbers, not a real portfolio"
 DASH = fmt.DASH
 ROW_LIMIT = 25
+EMPTY_TRADES_MESSAGE = ("No trades or transactions ledger found. Run `collect` and `build` with the history "
+                        "collectors enabled; until then this section stays empty.")
 
 SECTIONS = (
     ("sec-overview", "Overview"),
@@ -28,6 +35,7 @@ SECTIONS = (
     ("sec-lp", "Liquidity positions"),
     ("sec-income", "Income and costs"),
     ("sec-flows", "Flows"),
+    ("sec-trades", "Trades and transactions"),
     ("sec-idle", "Idle capital"),
     ("sec-performance", "Performance"),
     ("sec-risk", "Risk and warnings"),
@@ -480,9 +488,201 @@ def _quality(m: DashboardModel) -> str:
     return section("sec-quality", "Data quality", "".join(parts))
 
 
+# ------------------------------------------------------------------ Trades and transactions (SPEC-003 section 6)
+def dq(d: Decimal | None, *, sign: bool = False) -> str:
+    """Exact Decimal text: no float, no exponent, no trailing zeros."""
+    if d is None:
+        return DASH
+    s = format(d.normalize() if d != 0 else Decimal(0), "f")
+    return ("+" + s) if sign and d > 0 else s
+
+
+def dusd(d: Decimal | None) -> str:
+    if d is None:
+        return DASH
+    q = d.quantize(Decimal("0.01")) if abs(d) >= 1 or d == 0 else d
+    return ("-$" if d < 0 else "$") + format(abs(q), ",f")
+
+
+def _flag_chips(flags: Iterable[str]) -> Raw:
+    return label_chips(flags)
+
+
+def dtable(tid: str, view: "TradesView", caption: str, heads: Sequence[tuple[str, str]],
+           rows: Sequence[Sequence[object]], total: int) -> str:
+    """Filterable, paged table. `heads` = (label, kind): kind is "" | "n" | "sel" | "date" | "txt".
+    All embedded rows are in the HTML (no JavaScript needed to read them)."""
+    th = "".join(
+        f'<th scope="col"' + (' class="n"' if k == "n" else "")
+        + (f' data-f="{k}"' if k in ("sel", "date", "txt") else "") + f">{e(h)}</th>" for h, k in heads)
+    body = []
+    for r in rows:
+        tds = "".join(f'<td class="n">{_cell(c)}</td>' if heads[i][1] == "n" else f"<td>{_cell(c)}</td>"
+                      for i, c in enumerate(r))
+        body.append(f"<tr>{tds}</tr>")
+    older = total - len(rows)
+    if total == 0:
+        note = '<p class="small muted">No rows.</p>'
+    elif older > 0:
+        note = (f'<p class="note warn">Showing the newest {len(rows):,} of {total:,} rows; '
+                f"{older:,} older row{'s' if older != 1 else ''} are not embedded in this page. "
+                f"Full table (CSV and Parquet): {e(view.csv_hint or 'not written for sample data')}.</p>")
+    else:
+        note = f'<p class="small muted">All {total:,} row{"s" if total != 1 else ""} are embedded.</p>'
+    return (f'<div class="tt" id="tt-{tid}" data-page="{view.page_size}" data-masked="{1 if view.masked else 0}">'
+            f'<div class="flt" hidden></div>'
+            f'<div class="tw" tabindex="0" role="region" aria-label="{e(caption)}"><table>'
+            f"<caption>{e(caption)}</caption><thead><tr>{th}</tr></thead><tbody>{''.join(body)}</tbody></table></div>"
+            f'<div class="pg" hidden></div>{note}</div>')
+
+
+def _legs_text(legs: Sequence[tuple[str, Decimal, str]]) -> str:
+    return ", ".join(f"{dq(q, sign=True)} {a}" + (f" ({r})" if r in ("fee", "pnl", "funding", "reward") else "")
+                     for a, q, r in legs)
+
+
+def _txo(tx: str | None, order: str | None, match: str | None = None) -> Raw:
+    parts = [e(x) for x in (tx, order) if x]
+    if match:
+        parts.append("match " + e(match))
+    return Raw("<br>".join(parts) if parts else e(DASH))
+
+
+def _completeness(v: "TradesView") -> str:
+    parts = ["<h3>Completeness</h3>"]
+    if v.partial_history:
+        parts.append('<p class="note warn">' + str(chip("PARTIAL_HISTORY", "warn"))
+                     + " The earliest history window of at least one source is missing or incomplete: "
+                       "totals and realised results may omit older activity.</p>")
+    if not v.completeness:
+        return "".join(parts) + empty("No per-source information recorded.")
+    rows = []
+    for c in v.completeness:
+        kind = {"ok": "good", "empty": "neutral", "no_coverage": "neutral"}.get(c.status, "warn" if c.status != "error" else "crit")
+        rows.append([c.source, fmt.ts(c.first_event_ms), fmt.ts(c.last_event_ms), c.events,
+                     chip(c.status.replace("_", " "), kind),
+                     f"{c.windows_ok}/{c.windows_empty}/{c.windows_truncated}/{c.windows_error}/"
+                     f"{c.windows_unsupported}/{c.windows_skipped}",
+                     chip("PARTIAL_HISTORY", "warn") if c.partial_history else ""])
+    parts.append(table(["Source", "First event", "Last event", "Event groups", "Coverage",
+                        "Windows ok/empty/trunc/err/unsup/skip", "History"], rows, num=[3],
+                       caption="Per source: first and last event and history-window coverage", nowrap=[1, 2]))
+    return "".join(parts)
+
+
+def _activity(v: "TradesView") -> str:
+    rows = [[fmt.ts(r.ts_ms), r.venue, r.network or DASH, r.event_type, r.event_subtype,
+             ", ".join(r.assets), Raw(f'<span class="q">{e(_legs_text(r.legs))}</span>'),
+             _txo(r.tx_hash, r.order_id, r.internal_match_id), _flag_chips(r.flags)] for r in v.activity]
+    heads = [("Time", "date"), ("Venue", "sel"), ("Network", "sel"), ("Type", "sel"), ("Subtype", "sel"),
+             ("Assets", "sel"), ("Quantities", ""), ("Tx / order", "txt"), ("Flags", "")]
+    return "<h3>Activity</h3>" + dtable("activity", v, "Activity, newest first (one line per event group)",
+                                        heads, rows, v.activity_total)
+
+
+def _trades_panel(v: "TradesView") -> str:
+    parts = ["<h3>Trades</h3>"]
+    if v.fill_totals:
+        rows = [[t.symbol, t.market, t.quote_asset or DASH, t.fills, dq(t.buy_quantity), dq(t.sell_quantity), dq(t.quote_value),
+                 ", ".join(f"{dq(a)} {x}" for x, a in t.fee_by_asset) or DASH] for t in v.fill_totals]
+        parts.append(table(["Symbol", "Market", "Quote", "Fills", "Bought", "Sold", "Quote value", "Fees"], rows,
+                           num=[3, 4, 5, 6], caption="Totals by symbol (all fills, not only the embedded rows)"))
+    rows = [[fmt.ts(f.ts_ms), f.venue, f.symbol, f.side, dq(f.quantity), dq(f.price), dq(f.quote_value),
+             ", ".join(f"{dq(a)} {x}" for x, a in f.fees) or DASH, _txo(None, f.order_id),
+             _flag_chips(f.flags)] for f in v.fills]
+    heads = [("Time", "date"), ("Venue", "sel"), ("Symbol", "sel"), ("Side", "sel"), ("Quantity", "n"),
+             ("Price", "n"), ("Quote value", "n"), ("Fee", ""), ("Order", "txt"), ("Flags", "")]
+    parts.append(dtable("fills", v, "Fills, newest first", heads, rows, v.fills_total))
+    return "".join(parts)
+
+
+def _transfer_row(t) -> list[object]:
+    kind = chip("internal", "accent") if t.kind == "internal" else t.kind.replace("_", " ")
+    return [fmt.ts(t.ts_ms), kind, t.asset, t.from_place or DASH, t.to_place or DASH, dq(t.amount_out),
+            dq(t.amount_in), t.network or DASH, _txo(t.tx_hash, None, t.internal_match_id),
+            Raw(str(_flag_chips(((t.method,) if t.method == "TIME_AMOUNT" else ()) + tuple(t.flags))))]
+
+
+def _transfers(v: "TradesView") -> str:
+    heads = [("Time", "date"), ("Kind", "sel"), ("Asset", "sel"), ("From", ""), ("To", ""), ("Out", "n"),
+             ("In", "n"), ("Network", "sel"), ("Tx / match", "txt"), ("Flags", "")]
+    out = ["<h3>Transfers</h3>",
+           '<p class="small muted">An internal pair (for example a Binance withdrawal and the wallet deposit '
+           "with the same transaction hash) is one line with both ends.</p>",
+           dtable("transfers", v, "Deposits, withdrawals, on-chain in and out; internal pairs as one line, newest first",
+                  heads, [_transfer_row(t) for t in v.transfers], v.transfers_total),
+           '<h3 id="unmatched-internal">UNMATCHED_INTERNAL</h3>']
+    if v.unmatched_total:
+        out.append(dtable("unmatched", v, "Movements without a partner on the other side",
+                          heads, [_transfer_row(t) for t in v.unmatched], v.unmatched_total))
+    else:
+        out.append(empty("No unmatched movements."))
+    return "".join(out)
+
+
+def _costs(v: "TradesView") -> str:
+    parts = ["<h3>Costs</h3>"]
+    if not v.costs:
+        return "".join(parts) + empty("No fee or gas legs in the ledger.")
+    rows = [[c.month, c.venue, c.asset, c.category.replace("_", " "), dq(c.amount), dusd(c.usd), c.count,
+             c.unpriced_count or ""] for c in v.costs]
+    parts.append(table(["Month", "Venue", "Asset", "Category", "Amount", "USD (priced)", "Legs", "Unpriced"], rows,
+                       num=[4, 5, 6, 7], caption="Trading fees, withdrawal fees and gas by month, venue and asset",
+                       nowrap=[0]))
+    if v.cost_shares:
+        srows = [[s.month, s.venue, dusd(s.trading_fees_usd), dusd(s.traded_usd),
+                  DASH if s.share is None else f"{float(s.share) * 100:.4f}%",
+                  s.unpriced_fees or "", s.unpriced_trades or ""] for s in v.cost_shares]
+        parts.append(table(["Month", "Venue", "Trading fees", "Traded value", "Share of traded value",
+                            "Unpriced fees", "Unpriced trades"], srows, num=[2, 3, 4, 5, 6],
+                           caption="Trading fees as a share of traded value (priced legs only)", nowrap=[0]))
+    return "".join(parts)
+
+
+def _realized(v: "TradesView") -> str:
+    basis = chip("ANALYTICS_BASIS", "warn")
+    parts = [f"<h3>Realised {basis}</h3>"]
+    parts.append(f'<p>Spot FIFO realised result: <strong>{e(dusd(v.spot_total_usd))}</strong> {basis} '
+                 f"· excluded for lack of a price: {len(v.unpriced_assets)} asset"
+                 f"{'' if len(v.unpriced_assets) == 1 else 's'}"
+                 + (f" ({e(', '.join(v.unpriced_assets))}; {v.unpriced_legs} trade legs)" if v.unpriced_assets else "")
+                 + "</p>")
+    if v.uncovered:
+        parts.append('<p class="note warn">Sold with no lot behind it (excluded, no cost guessed): '
+                     + e(", ".join(f"{dq(q)} {a}" for a, q in v.uncovered)) + "</p>")
+    if v.realized:
+        rows = [[r.month, r.asset, r.category.replace("_", " "), dq(r.amount), dusd(r.usd), r.count, r.source,
+                 chip(r.basis, "warn")] for r in v.realized]
+        parts.append(table(["Month", "Asset", "Category", "Amount", "USD", "Count", "From", "Basis"], rows,
+                           num=[3, 4, 5], caption="Futures realised PnL, funding and spot FIFO result by month and asset",
+                           nowrap=[0]))
+    else:
+        parts.append(empty("No realised results."))
+    if v.disposals:
+        rows = [[fmt.ts(d.ts_ms), d.venue, d.asset, dq(d.quantity), dusd(d.proceeds_usd), dusd(d.cost_usd),
+                 dusd(d.result_usd), dq(d.uncovered_quantity) if d.uncovered_quantity else ""] for d in v.disposals]
+        heads = [("Time", "date"), ("Venue", "sel"), ("Asset", "sel"), ("Quantity", "n"), ("Proceeds", "n"),
+                 ("Cost (FIFO)", "n"), ("Result", "n"), ("Uncovered qty", "n")]
+        parts.append(dtable("disposals", v, "Spot disposals matched against FIFO lots (ANALYTICS_BASIS), newest first",
+                            heads, rows, v.disposals_total))
+    return "".join(parts)
+
+
+def _trades(v: "TradesView | None") -> str:
+    if v is None or not v.has_data:
+        return section("sec-trades", "Trades and transactions", empty(EMPTY_TRADES_MESSAGE))
+    sample = (f'<p class="note warn">{chip("SAMPLE DATA", "warn")} Synthetic ledger rows for illustration.</p>'
+              if v.is_sample else "")
+    body = (sample + _completeness(v) + _activity(v) + _trades_panel(v) + _transfers(v) + _costs(v) + _realized(v)
+            + notes(v.notes))
+    return section("sec-trades", "Trades and transactions", body)
+
+
 # ------------------------------------------------------------------ document
-def render_dashboard(model: DashboardModel) -> str:
+def render_dashboard(model: DashboardModel, trades: "TradesView | None" = None) -> str:
     h = model.header
+    scripted = trades is not None and trades.has_data
+    csp = CSP if not scripted else CSP + f"; script-src '{JS_HASH}'"
     title = h.title + (" (SAMPLE DATA)" if h.is_sample else "")
     banner = f'<div class="sample-banner" role="note">{e(SAMPLE_BANNER)}</div>' if h.is_sample else ""
     nav = "".join(f'<a href="#{sid}"><span class="no">{i:02d}</span>{e(name)}</a>'
@@ -496,10 +696,10 @@ def render_dashboard(model: DashboardModel) -> str:
     head = (
         '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{csp}">\n'
         '<meta name="referrer" content="no-referrer">\n'
         '<meta name="robots" content="noindex,nofollow">\n'
-        f"<title>{e(title)}</title>\n<style>{CSS}</style>\n</head>\n"
+        f"<title>{e(title)}</title>\n<style>{CSS}{TRADES_CSS}</style>\n</head>\n"
     )
     body = (
         f"<body>\n{banner}\n"
@@ -508,8 +708,10 @@ def render_dashboard(model: DashboardModel) -> str:
         f'<nav class="sections" aria-label="Sections">{nav}</nav></div></header>\n'
         '<main class="wrap">\n'
         + "\n".join((_overview(model), _allocation(model), _holdings(model), _lp(model), _income(model),
-                     _flows(model), _idle(model), _performance(model), _risk(model), _quality(model)))
-        + f'\n</main>\n<footer><div class="wrap">Static report, no scripts, no network access. '
-        f"Generated {e(fmt.ts(h.generated_ms))}. Contract {e(h.contract_version)}.</div></footer>\n</body>\n</html>\n"
+                     _flows(model), _trades(trades), _idle(model), _performance(model), _risk(model), _quality(model)))
+        + f'\n</main>\n<footer><div class="wrap">Static report, '
+        f'{"one inline script for table filters, " if scripted else "no scripts, "}no network access. '
+        f"Generated {e(fmt.ts(h.generated_ms))}. Contract {e(h.contract_version)}.</div></footer>\n"
+        + (f"<script>{JS}</script>\n" if scripted else "") + "</body>\n</html>\n"
     )
     return head + body

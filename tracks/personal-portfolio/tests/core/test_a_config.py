@@ -33,7 +33,8 @@ def test_example_file_identical_to_spec_block():
     if not spec.exists():
         pytest.skip("spec not available")
     text = spec.read_text().split("### 5.7.4")[1].split("```toml\n")[1].split("```")[0]
-    assert EXAMPLE.read_text() == text
+    # SPEC-003 work packages append their own delimited sections ("# ---- SPEC-003 ...") after the block
+    assert EXAMPLE.read_text().split("\n# ---- SPEC-003")[0].rstrip("\n") + "\n" == text
 
 
 def test_minimal_config_defaults():
