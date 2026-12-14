@@ -108,7 +108,7 @@ Raw-first, idempotent and resumable, as in SPEC-002: every response is stored ra
 
 ## 4. Ledger Mapping
 
-The ledger schema is SPEC-001 §4.2, unchanged. This slice only adds `event_subtype` values and normalizer rules. `event_type` stays within the SPEC-002 enum.
+The ledger schema is SPEC-001 §4.2, unchanged. This slice adds `event_subtype` values and normalizer rules, and one additive `event_type` value, `swap` (listed as a core type in SPEC-001 §4.2), used for inferred wallet swaps.
 
 | Source | event_type | event_subtype | Legs |
 |---|---|---|---|

@@ -1,6 +1,7 @@
 """WP-E collector: A2 (no key), A4 (canary), A10 (bisection), unsupported chain, budget, retries."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 
@@ -106,6 +107,8 @@ def test_empty_window_is_empty_not_error():
 def test_unsupported_chain_names_the_chain_and_stops_requests():
     cfg = parse_config(cfg_text(chains=("ethereum = 1", "zksync = 324")).replace(
         "[evm.chains]", '[evm.native_symbols]\nzksync = "ETH"\n[evm.chains]'))
+    # the wallet lists no networks here, so it is read on every configured chain (merge rule: a listed wallet is not)
+    cfg = dataclasses.replace(cfg, wallets=tuple(dataclasses.replace(w, networks=()) for w in cfg.wallets))
     t = FakeEtherscan({}, unsupported_chains=(324,))
     em, sink = collect(cfg, t)
     batch = normalize_records(sink.records, cfg)

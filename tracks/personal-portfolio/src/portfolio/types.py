@@ -85,6 +85,7 @@ class EventType(StrEnum):
     INTEREST = "interest"
     REWARD = "reward"
     TRANSFER = "transfer"
+    SWAP = "swap"                    # SPEC-003 (additive): inferred wallet swap, subtype dex_swap
     UNKNOWN = "unknown"
 
 class LegRole(StrEnum):
@@ -128,6 +129,7 @@ class IncomeCategory(StrEnum):
     SPOT_COMMISSION = "spot_commission"
     WITHDRAWAL_FEE = "withdrawal_fee"
     EARN_REWARD = "earn_reward"
+    GAS_FEE = "gas_fee"              # SPEC-003 (additive): on-chain gas and network fees
     OTHER_INCOME = "other_income"
 
 class Severity(StrEnum):

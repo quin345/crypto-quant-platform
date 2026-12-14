@@ -222,7 +222,7 @@ erDiagram
 | RawStatus | `ok`, `error`, `unsupported`, `skipped` |
 | CoverageKind | `balance`, `history`, `price`, `rate`, `lp`, `discovery`, `contract_check`, `meta` |
 | CoverageStatus | `ok`, `empty`, `truncated`, `error`, `unsupported`, `skipped` |
-| EventType | `deposit`, `withdrawal`, `trade`, `fee`, `funding`, `realized_pnl`, `interest`, `reward`, `transfer`, `unknown`; swaps are `trade` or `transfer` with subtype `dex_swap` |
+| EventType | `deposit`, `withdrawal`, `trade`, `fee`, `funding`, `realized_pnl`, `interest`, `reward`, `transfer`, `swap` **(SPEC-003, additive)**, `unknown`; an inferred wallet swap is `swap` with subtype `dex_swap` |
 | LegRole | `principal`, `counter`, `fee`, `reward`, `funding`, `pnl` |
 | AssetKind | `token`, `native`, `lp_underlying`, `lp_fees`, `unrealized_pnl` |
 | AssetClass | `stablecoin`, `volatile`, `unpriced` |

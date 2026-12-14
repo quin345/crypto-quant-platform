@@ -88,6 +88,9 @@ class _Run:
     def run(self) -> None:
         for w in self.cfg.wallets:
             for ch in self.evm.chains:
+                # A wallet that lists its networks is queried only on those chains; no list = every [evm.chains] entry.
+                if w.networks and ch.name not in w.networks:
+                    continue
                 self._wallet_chain(w, ch)
 
     def _wallet_chain(self, w: WalletConfig, ch: EvmChain) -> None:

@@ -76,7 +76,9 @@ def load_binance_credentials(paths: Paths, env: Mapping[str, str] | None = None
 
 def load_etherscan_key(paths: Paths, var_name: str = "ETHERSCAN_API_KEY",
                        env: Mapping[str, str] | None = None) -> str | None:
-    """SPEC-003 WP-E: env var `var_name` > data-root .env > None. The value is never logged."""
+    """SPEC-003 WP-E: env var `var_name` > data-root .env > None. The value is never logged.
+
+    Also used for any other named provider key (for example the optional Solana RPC key)."""
     if env is None:
         env = os.environ
     v = env.get(var_name, "").strip()

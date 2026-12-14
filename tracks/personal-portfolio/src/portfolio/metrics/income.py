@@ -30,6 +30,8 @@ def categorize(leg: LedgerLeg) -> tuple[str, tuple[str, ...]] | None:
             return IncomeCategory.SPOT_COMMISSION.value, ()
         if st == "withdraw_fee":
             return IncomeCategory.WITHDRAWAL_FEE.value, ()
+        if st in ("gas", "fee"):                       # SPEC-003: EVM gas and Solana network fee legs
+            return IncomeCategory.GAS_FEE.value, ()
         # SPEC-002 ambiguity: a fee leg with an unlisted subtype is not mapped by section 5.10.
         # Dropping it would hide a cost; it is kept as other_income and labeled UNDECODED.
         return IncomeCategory.OTHER_INCOME.value, (Label.UNDECODED.value,)
