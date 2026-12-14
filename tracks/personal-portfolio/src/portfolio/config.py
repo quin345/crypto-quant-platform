@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import datetime
 import logging
 import re
 import tomllib
@@ -11,7 +12,8 @@ from typing import Any
 from portfolio.defaults import DEFAULT_NETWORKS, DEFAULT_WINDOW_DAYS
 from portfolio.types import (
     AppConfig, BinanceConfig, ConfigError, GeneralConfig, LpManagerConfig, NetworkConfig,
-    Paths, PricingConfig, TokenConfig, TokenKind, WalletConfig,
+    Paths, PricingConfig, SolanaConfig, SolanaTokenConfig, SolanaWalletConfig, TokenConfig,
+    TokenKind, WalletConfig,
 )
 
 log = logging.getLogger("portfolio.config")
@@ -21,7 +23,7 @@ _KEY_RE = re.compile(r"^[a-z0-9_]+$")
 _ADDR_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
 _FILE_RE = re.compile(r"^[A-Za-z0-9._-]+\.html$")
 
-_TOP_KEYS = {"schema_version", "general", "pricing", "binance", "networks", "wallets"}
+_TOP_KEYS = {"schema_version", "general", "pricing", "binance", "networks", "wallets", "solana"}
 _GENERAL_KEYS = {"mask_addresses", "concentration_warn_share", "custody_warn_share", "low_base_usd",
                  "stale_after_hours", "dust_usd", "top_assets_in_chart", "dashboard_filename"}
 _PRICING_KEYS = {"public_base_url", "quote", "usdt_usd_symbols", "stablecoins"}
@@ -35,6 +37,20 @@ _NETWORK_KEYS = {"enabled", "chain_id", "rpc_url", "native_symbol", "native_pric
 _TOKEN_KEYS = {"address", "symbol", "decimals", "price_symbol", "kind", "note"}
 _LP_KEYS = {"protocol", "position_manager", "factory", "max_positions"}
 _WALLET_KEYS = {"label", "address", "networks"}
+
+
+# --- WP-F (Solana) config section: keys and validators ---------------------------------------
+_SOL_KEYS = {"enabled", "rpc_url", "api_key_env", "wallets", "tokens", "min_interval_ms",
+             "max_retries", "timeout_s", "max_requests", "max_signature_pages", "start_date"}
+_SOL_ADDR_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")   # base58, 32-44 chars (VERIFY)
+_ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Seed registry of well-known mints (VERIFY each address against the issuer before first run).
+SOLANA_DEFAULT_TOKENS = (
+    SolanaTokenConfig("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "USDC"),
+    SolanaTokenConfig("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", "USDT"),
+    SolanaTokenConfig("So11111111111111111111111111111111111111112", "WSOL"),
+)
 
 
 def _fail(where: str, msg: str) -> ConfigError:
@@ -331,6 +347,76 @@ def _wallets(raw: Any, networks: dict[str, NetworkConfig], known: set[str]) -> t
     return tuple(wallets)
 
 
+# ---------------------------------------------------------------- WP-F: [solana]
+def _solana(t: Mapping[str, Any]) -> SolanaConfig:
+    w = "[solana]"
+    _only(t, _SOL_KEYS, w)
+    d = SolanaConfig()
+    wallets: list[SolanaWalletConfig] = []
+    raw_w = t.get("wallets", [])
+    if not isinstance(raw_w, list):
+        raise _fail(w, "wallets must be an array of tables")
+    for i, entry in enumerate(raw_w):
+        ww = f"[[solana.wallets]][{i}]"
+        wt = _table(entry, ww)
+        _only(wt, {"label", "address"}, ww)
+        label = _get(wt, "label", str, _REQ, ww)
+        if not _KEY_RE.match(label):
+            raise _fail(ww, "label must match ^[a-z0-9_]+$")
+        if any(x.label == label for x in wallets):
+            raise _fail(ww, f"duplicate wallet label {label!r}")
+        addr = _get(wt, "address", str, _REQ, ww)
+        if not _SOL_ADDR_RE.match(addr):
+            raise _fail(ww, "address must be a base58 Solana public address")
+        wallets.append(SolanaWalletConfig(label, addr))
+    toks = {tk.mint: tk for tk in SOLANA_DEFAULT_TOKENS}
+    raw_t = t.get("tokens", [])
+    if not isinstance(raw_t, list):
+        raise _fail(w, "tokens must be an array of tables")
+    for i, entry in enumerate(raw_t):
+        tw = f"[[solana.tokens]][{i}]"
+        tt = _table(entry, tw)
+        _only(tt, {"mint", "symbol", "kind"}, tw)
+        mint = _get(tt, "mint", str, _REQ, tw)
+        if not _SOL_ADDR_RE.match(mint):
+            raise _fail(tw, "mint must be a base58 address")
+        kind = _get(tt, "kind", str, "token", tw)
+        try:
+            TokenKind(kind)
+        except ValueError:
+            raise _fail(tw, f"kind must be one of {[k.value for k in TokenKind]}") from None
+        toks[mint] = SolanaTokenConfig(mint, _get(tt, "symbol", str, None, tw) or None, kind)
+    c = SolanaConfig(
+        enabled=_get(t, "enabled", bool, d.enabled, w),
+        rpc_url=_get(t, "rpc_url", str, d.rpc_url, w),
+        api_key_env=_get(t, "api_key_env", str, d.api_key_env, w),
+        wallets=tuple(wallets), tokens=tuple(toks.values()),
+        min_interval_ms=_get(t, "min_interval_ms", int, d.min_interval_ms, w),
+        max_retries=_get(t, "max_retries", int, d.max_retries, w),
+        timeout_s=_get(t, "timeout_s", float, d.timeout_s, w),
+        max_requests=_get(t, "max_requests", int, d.max_requests, w),
+        max_signature_pages=_get(t, "max_signature_pages", int, d.max_signature_pages, w),
+        start_date=_get(t, "start_date", str, d.start_date, w))
+    if not c.rpc_url.startswith(("https://", "http://")):
+        raise _fail(w, "rpc_url must be an http(s) URL")
+    if c.api_key_env and not _ENV_NAME_RE.match(c.api_key_env):
+        # Guard against pasting the key itself: only an env var NAME is accepted.
+        raise _fail(w, "api_key_env must be an environment variable NAME (A-Z, 0-9, _)")
+    _range(c.min_interval_ms, 0, None, "min_interval_ms", w)
+    _range(c.max_retries, 0, None, "max_retries", w)
+    _range(c.timeout_s, 0.001, None, "timeout_s", w)
+    _range(c.max_requests, 0, None, "max_requests", w)
+    _range(c.max_signature_pages, 1, None, "max_signature_pages", w)
+    if c.start_date:
+        if not _DATE_RE.match(c.start_date):
+            raise _fail(w, "start_date must be YYYY-MM-DD")
+        try:
+            datetime.date.fromisoformat(c.start_date)
+        except ValueError:
+            raise _fail(w, "start_date is not a valid date") from None
+    return c
+
+
 # ---------------------------------------------------------------- entry points
 def parse_config(text: str) -> AppConfig:
     try:
@@ -349,7 +435,8 @@ def parse_config(text: str) -> AppConfig:
     networks, known = _networks(_table(doc.get("networks", {}), "[networks]"))
     wallets = _wallets(doc.get("wallets", []), networks, known)
     return AppConfig(schema_version=1, general=general, pricing=pricing, binance=binance,
-                     networks=networks, wallets=wallets)
+                     networks=networks, wallets=wallets,
+                     solana=_solana(_table(doc.get("solana", {}), "[solana]")))
 
 
 def load_config(paths: Paths) -> AppConfig:

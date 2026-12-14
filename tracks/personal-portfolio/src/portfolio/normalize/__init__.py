@@ -15,6 +15,7 @@ def normalize_records(records: Iterable[RawRecord], cfg: AppConfig) -> Normalize
     (LD shadow, token metadata) groups by run_id. Output order: (run_id, source, seq)."""
     from portfolio.normalize.binance import flex_assets_ok, normalize_binance
     from portfolio.normalize.onchain import build_meta, normalize_rpc
+    from portfolio.normalize.solana import is_solana, normalize_solana
 
     recs = sorted(records, key=lambda r: (r.run_id, r.source, r.seq))
     out = Out()
@@ -30,6 +31,8 @@ def normalize_records(records: Iterable[RawRecord], cfg: AppConfig) -> Normalize
                     rows = count_rows(body)
                     if rec.source in ("binance_signed", "binance_public"):
                         normalize_binance(rec, body, out, flex)
+                    elif is_solana(rec):          # WP-F
+                        rows = normalize_solana(rec, body, cfg, out)
                     elif rec.source == "rpc":
                         rows = normalize_rpc(rec, body, cfg, meta, out)
                 except Bad as exc:

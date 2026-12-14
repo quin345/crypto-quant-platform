@@ -258,6 +258,33 @@ class GeneralConfig:
     top_assets_in_chart: int
     dashboard_filename: str
 
+# --- SPEC-003 WP-F (Solana): additive config, no row type changes ---
+@dataclass(frozen=True)
+class SolanaWalletConfig:
+    label: str                      # [a-z0-9_]+
+    address: str                    # base58 public address (case-sensitive)
+
+@dataclass(frozen=True)
+class SolanaTokenConfig:
+    mint: str                       # base58 mint address
+    symbol: str | None
+    kind: str = "token"             # TokenKind value
+
+@dataclass(frozen=True)
+class SolanaConfig:
+    enabled: bool = False
+    rpc_url: str = "https://api.mainnet-beta.solana.com"
+    api_key_env: str = ""           # NAME of the env var holding a provider key; "" = none
+    wallets: tuple[SolanaWalletConfig, ...] = ()
+    tokens: tuple[SolanaTokenConfig, ...] = ()
+    min_interval_ms: int = 1000
+    max_retries: int = 4
+    timeout_s: float = 30.0
+    max_requests: int = 500         # per run, signatures + transactions
+    max_signature_pages: int = 20   # per wallet; page = up to 1000 signatures
+    start_date: str = ""            # "YYYY-MM-DD" (UTC) or "" = full history
+# --- end WP-F ---
+
 @dataclass(frozen=True)
 class AppConfig:
     schema_version: int
@@ -266,6 +293,7 @@ class AppConfig:
     binance: BinanceConfig
     networks: dict[str, NetworkConfig]
     wallets: tuple[WalletConfig, ...]
+    solana: SolanaConfig = field(default_factory=SolanaConfig)   # WP-F, additive
 
 
 # ----------------------------------------------------------------- raw layer
