@@ -40,6 +40,7 @@ TABLES: dict[str, TableSpec] = {s.name: s for s in (
     TableSpec("balances", T.BalanceRow, ("run_id", "account", "asset_id", "asset_kind", "position_ref")),
     TableSpec("lp_positions", T.LpPositionRow, ("run_id", "network", "position_manager", "token_id")),
     TableSpec("perp_positions", T.PerpPositionRow, ("run_id", "symbol", "position_side")),
+    TableSpec("dci_positions", T.DciPositionRow, ("run_id", "position_id")),
     TableSpec("prices", T.PriceQuote, ("run_id", "price_source", "symbol", "ts_price")),
     TableSpec("earn_rates", T.EarnRate, ("run_id", "asset", "product_id")),
     TableSpec("coverage", T.CoverageRow,

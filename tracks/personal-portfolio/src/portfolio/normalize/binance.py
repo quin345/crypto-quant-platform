@@ -11,7 +11,7 @@ from portfolio.normalize.common import (
     ledger_id, load_body, need, qty, to_int,
 )
 from portfolio.types import (
-    BalanceRow, EarnRate, LedgerLeg, PerpPositionRow, PriceQuote, RawRecord,
+    BalanceRow, DciPositionRow, EarnRate, LedgerLeg, PerpPositionRow, PriceQuote, RawRecord,
 )
 
 FLEX_POSITION = "/sapi/v1/simple-earn/flexible/position"
@@ -544,12 +544,40 @@ def _ms_field(r: dict, key: str) -> int:
     return to_int(need(r, key), key)
 
 
+def _dci_position(rec: RawRecord, r: dict) -> DciPositionRow:
+    """The position itself, whatever its status (the ledger legs below cover only the money movements)."""
+    def num(key: str) -> str | None:
+        return None if r.get(key) in (None, "") else dec_str(_decx(r[key]))
+
+    def ms(key: str) -> int | None:
+        return None if r.get(key) in (None, "") else to_int(r[key], key)
+
+    def text(key: str) -> str | None:
+        return None if r.get(key) in (None, "") else str(r[key])
+
+    days, exercised = r.get("duration"), r.get("isExercised")
+    return DciPositionRow(
+        run_id=rec.run_id, ts_fetched=rec.fetched_ms, position_id=str(need(r, "id")),
+        status=str(need(r, "purchaseStatus")), option_type=text("optionType"),
+        invest_coin=str(need(r, "investCoin")), target_coin=text("exercisedCoin"),
+        strike_price=num("strikePrice"), amount=dec_str(_decx(need(r, "subscriptionAmount"))),
+        apr=num("apr"), duration_days=None if days in (None, "") else to_int(days, "duration"),
+        ts_subscription=ms("subscriptionTime"), ts_purchase_end=ms("purchaseEndTime"),
+        ts_settle=ms("settleDate"), is_exercised=exercised if isinstance(exercised, bool) else None,
+        settle_price=num("settlePrice"), settle_asset=text("settleAsset"),
+        settle_amount=num("settleAmount"), raw_ref=rec.raw_ref)
+
+
 def _dci(rec: RawRecord, out: Out, body: Any) -> None:
     """Dual Investment position -> subscription legs, and (SETTLED only) settlement legs.
     Fields as read by the Axioma app: id, investCoin, exercisedCoin, subscriptionAmount, subscriptionTime,
     purchaseStatus, isExercised, settlePrice, settleAsset, settleAmount, settleDate, strikePrice."""
     def f(r):
         status = str(need(r, "purchaseStatus"))
+        try:
+            out.dci_positions.append(_dci_position(rec, r))
+        except Bad as exc:              # a bad display field must not cost us the ledger legs
+            out.issue(rec, "warn", f"dual investment position not listed: {exc}")
         if status not in ("PURCHASE_SUCCESS", "SETTLED"):
             return _skip_row(rec, out, "dual investment", status)
         pid = need(r, "id")

@@ -427,8 +427,25 @@ def sample_coverage() -> list:
     ]
 
 
+def sample_dci_positions() -> list:
+    from portfolio.types import DciPositionRow
+    now, day = _ms(2026, 12, 6, 10, 15), 86_400_000
+
+    def p(pid, status, kind, invest, target, strike, amount, apr, days, ago, exercised=None, price=None, asset=None,
+          paid=None):
+        ts = now - ago * day
+        return DciPositionRow("20261206T101500Z", now, pid, status, kind, invest, target, strike, amount, apr, days, ts,
+                              ts, ts + days * day, exercised, price, asset, paid, "sample")
+    return [
+        p("sample-1", "SETTLED", "PUT", "USDT", "BTC", "58000", "100", "1.2", 3, 20, False, "61200", "USDT", "100.98"),
+        p("sample-2", "SETTLED", "PUT", "USDT", "ETH", "3000", "60", "0.9", 1, 12, True, "2950", "ETH", "0.02004932"),
+        p("sample-3", "PURCHASE_SUCCESS", "CALL", "BTC", "USDT", "72000", "0.01", "0.8", 7, 2),
+        p("sample-4", "PURCHASE_SUCCESS", "PUT", "USDT", "BTC", "57000", "150", "0.75", 5, 1),
+    ]
+
+
 def sample_trades_view():
     """Trades and Transactions view over the sample ledger (is_sample=True, masked)."""
     from portfolio.trades import derive, make_view
-    d = derive(sample_ledger(), sample_coverage(), sample_price_fn)
+    d = derive(sample_ledger(), sample_coverage(), sample_price_fn, dci_positions=sample_dci_positions())
     return make_view(d, embed_limit=5000, page_size=25, mask=True, is_sample=True, csv_hint="")

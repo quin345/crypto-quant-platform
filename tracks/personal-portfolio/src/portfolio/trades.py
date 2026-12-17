@@ -18,12 +18,13 @@ from typing import Any
 from portfolio.mask import mask_hex, mask_text
 from portfolio.metrics import activity as activity_mod
 from portfolio.metrics import costs as costs_mod
+from portfolio.metrics import dual as dual_mod
 from portfolio.metrics import fills as fills_mod
 from portfolio.metrics import match as match_mod
 from portfolio.metrics import realized as realized_mod
 from portfolio.metrics._ledger import PriceFn, first_non_null, group_legs
 from portfolio.model import SourceCompleteness, TradesView, TransferRow, empty_trades_view
-from portfolio.types import CoverageKind, CoverageRow, CoverageStatus, LedgerLeg
+from portfolio.types import CoverageKind, CoverageRow, CoverageStatus, DciPositionRow, LedgerLeg
 
 _STATUS_RANK = {"error": 5, "unsupported": 4, "truncated": 3, "skipped": 2, "ok": 1, "empty": 0}
 _BAD_WINDOW = {"truncated", "error", "unsupported", "skipped"}
@@ -51,6 +52,7 @@ class Derived:
     costs: costs_mod.CostsResult
     realized: realized_mod.RealizedResult
     completeness: list[SourceCompleteness]
+    dual: list[dual_mod.DualPosition] = dataclasses.field(default_factory=list)
 
 
 # ------------------------------------------------------------------ completeness
@@ -134,7 +136,8 @@ def _transfer_rows(res: match_mod.MatchResult) -> tuple[list[TransferRow], list[
 def derive(ledger: Sequence[LedgerLeg], coverage: Sequence[CoverageRow], price_fn: PriceFn, *,
            numeraire: Sequence[str] = realized_mod.DEFAULT_NUMERAIRE,
            time_tolerance_ms: int = match_mod.DEFAULT_TIME_TOLERANCE_MS,
-           amount_tolerance: Decimal = match_mod.DEFAULT_AMOUNT_TOLERANCE) -> Derived:
+           amount_tolerance: Decimal = match_mod.DEFAULT_AMOUNT_TOLERANCE,
+           dci_positions: Sequence[DciPositionRow] = ()) -> Derived:
     res = match_mod.match_internal(ledger, time_tolerance_ms=time_tolerance_ms,
                                    amount_tolerance=amount_tolerance)
     transfers, unmatched = _transfer_rows(res)
@@ -148,7 +151,7 @@ def derive(ledger: Sequence[LedgerLeg], coverage: Sequence[CoverageRow], price_f
         fills=fills, fill_totals=fills_mod.totals_by_symbol(fills), transfers=transfers,
         unmatched=unmatched, costs=costs_mod.build_costs(ledger, fills, price_fn, groups=groups),
         realized=realized_mod.build_realized(ledger, price_fn, numeraire=numeraire, groups=groups),
-        completeness=completeness(ledger, coverage))
+        completeness=completeness(ledger, coverage), dual=dual_mod.build_positions(dci_positions))
 
 
 # ------------------------------------------------------------------ view
@@ -211,7 +214,8 @@ def make_view(d: Derived, *, embed_limit: int, page_size: int, mask: bool, is_sa
         disposals=cap(r.disposals, ()), disposals_total=len(r.disposals), spot_total_usd=r.spot_total_usd,
         unpriced_assets=tuple(mask_text(a) if mask else a for a in r.unpriced_assets),
         unpriced_legs=r.unpriced_legs,
-        uncovered=tuple((mask_text(a) if mask else a, q) for a, q in r.uncovered), notes=NOTES)
+        uncovered=tuple((mask_text(a) if mask else a, q) for a, q in r.uncovered), notes=NOTES,
+        dual=cap(d.dual, ()), dual_total=len(d.dual), dual_totals=agg(dual_mod.totals(d.dual)))
 
 
 # ------------------------------------------------------------------ export (CSV + Parquet)
@@ -255,6 +259,7 @@ def write_exports(d: Derived, reports_dir: Path) -> list[Path]:
         "fills": (d.fills, fills_mod.Fill),
         "transfers": (d.transfers, TransferRow),
         "unmatched_internal": (d.unmatched, TransferRow),
+        "dual_investment": (d.dual, dual_mod.DualPosition),
         "costs": (d.costs.rows, costs_mod.CostRow),
         "cost_share": (d.costs.shares, costs_mod.CostShare),
         "realized": (d.realized.rows, realized_mod.RealizedRow),
@@ -308,11 +313,13 @@ def build_for_paths(cfg: Any, paths: Any, *, mask: bool | None = None) -> tuple[
                                  page_size=settings.page_size), None
     coverage = tables.read_table(normalized, "coverage")
     prices = tables.read_table(normalized, "prices")
+    dci = (tables.read_table(normalized, "dci_positions")       # absent in data built before this table existed
+           if tables.table_path(normalized, "dci_positions").exists() else [])
     book = build_price_book(prices, cfg.pricing, quality_mod.latest_run_id(coverage) or "")
     fn = book_price_fn(book, cfg.pricing.stablecoins)
     d = derive(ledger, coverage, fn, numeraire=tuple(cfg.pricing.stablecoins),
                time_tolerance_ms=settings.match_time_tolerance_minutes * 60_000,
-               amount_tolerance=Decimal(repr(settings.match_amount_tolerance)))
+               amount_tolerance=Decimal(repr(settings.match_amount_tolerance)), dci_positions=dci)
     view = make_view(d, embed_limit=settings.activity_embed_rows, page_size=settings.page_size, mask=masked,
                      is_sample=False, csv_hint=f"{paths.reports}/{CSV_PREFIX}*.csv")
     return view, d

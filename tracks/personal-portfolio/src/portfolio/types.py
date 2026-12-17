@@ -498,6 +498,29 @@ class PerpPositionRow:
     raw_ref: str
 
 @dataclass(frozen=True)
+class DciPositionRow:
+    """One Binance Dual Investment position as read in one run. Amounts are exact decimal strings."""
+    run_id: str
+    ts_fetched: int
+    position_id: str
+    status: str                     # purchaseStatus: PURCHASE_SUCCESS, SETTLED, ...
+    option_type: str | None         # CALL | PUT
+    invest_coin: str
+    target_coin: str | None         # exercisedCoin
+    strike_price: str | None
+    amount: str                     # subscriptionAmount, in invest_coin
+    apr: str | None                 # decimal fraction: 2.2074 = 220.74 % a year
+    duration_days: int | None
+    ts_subscription: int | None
+    ts_purchase_end: int | None
+    ts_settle: int | None
+    is_exercised: bool | None       # settled positions only
+    settle_price: str | None
+    settle_asset: str | None
+    settle_amount: str | None
+    raw_ref: str
+
+@dataclass(frozen=True)
 class PriceQuote:
     run_id: str
     symbol: str                     # Binance market symbol, e.g. "ETHUSDT"
@@ -562,6 +585,7 @@ class NormalizedBatch:
     coverage: tuple[CoverageRow, ...] = ()
     contract_checks: tuple[ContractCheck, ...] = ()
     issues: tuple[NormalizeIssue, ...] = ()
+    dci_positions: tuple[DciPositionRow, ...] = ()
 
 @dataclass(frozen=True)
 class HoldingSnapshotRow:

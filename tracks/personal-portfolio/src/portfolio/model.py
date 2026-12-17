@@ -12,6 +12,7 @@ from portfolio.mask import mask_address, mask_hex, mask_text
 from portfolio.metrics import idle as idle_mod
 from portfolio.metrics.activity import ActivityRow
 from portfolio.metrics.costs import CostRow, CostShare
+from portfolio.metrics.dual import DualPosition, DualTotal
 from portfolio.metrics.fills import Fill, SymbolTotal
 from portfolio.metrics.realized import RealizedRow, SpotDisposal
 from portfolio.metrics import income as income_mod
@@ -356,6 +357,9 @@ class TradesView:
     unpriced_legs: int
     uncovered: tuple[tuple[str, Decimal], ...]
     notes: tuple[str, ...]
+    dual: tuple[DualPosition, ...] = ()
+    dual_total: int = 0
+    dual_totals: tuple[DualTotal, ...] = ()         # aggregate over ALL positions, per invest coin
 
 
 def empty_trades_view(*, masked: bool = True, is_sample: bool = False, embed_limit: int = 5000,

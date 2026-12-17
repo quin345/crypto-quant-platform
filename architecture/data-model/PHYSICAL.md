@@ -22,6 +22,7 @@ The data root must be outside any git working tree (the tool refuses otherwise).
 │   ├── balances.parquet
 │   ├── lp_positions.parquet
 │   ├── perp_positions.parquet
+│   ├── dci_positions.parquet
 │   ├── prices.parquet
 │   ├── earn_rates.parquet
 │   ├── coverage.parquet
@@ -74,6 +75,7 @@ Validation happens before writing: a null in a non-nullable column, or a wrong t
 | `normalized/balances.parquet` | BalanceRow | run_id, account, asset_id, asset_kind, position_ref |
 | `normalized/lp_positions.parquet` | LpPositionRow | run_id, network, position_manager, token_id |
 | `normalized/perp_positions.parquet` | PerpPositionRow | run_id, symbol, position_side |
+| `normalized/dci_positions.parquet` | DciPositionRow | run_id, position_id |
 | `normalized/prices.parquet` | PriceQuote | run_id, price_source, symbol, ts_price |
 | `normalized/earn_rates.parquet` | EarnRate | run_id, asset, product_id |
 | `normalized/coverage.parquet` | CoverageRow | run_id, source, endpoint, scope, ts_window_start, raw_ref |

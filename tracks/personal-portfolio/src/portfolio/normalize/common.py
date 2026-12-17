@@ -11,7 +11,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any
 
 from portfolio.types import (
-    BalanceRow, ContractCheck, CoverageRow, EarnRate, LedgerLeg, LpPositionRow, NormalizeIssue,
+    BalanceRow, ContractCheck, CoverageRow, DciPositionRow, EarnRate, LedgerLeg, LpPositionRow, NormalizeIssue,
     NormalizedBatch, PerpPositionRow, PriceQuote, RawRecord,
 )
 
@@ -138,6 +138,7 @@ class Out:
     coverage: list[CoverageRow] = field(default_factory=list)
     contract_checks: list[ContractCheck] = field(default_factory=list)
     issues: list[NormalizeIssue] = field(default_factory=list)
+    dci_positions: list[DciPositionRow] = field(default_factory=list)
     _seen_ledger: set[tuple[str, str]] = field(default_factory=set)
 
     def issue(self, rec: RawRecord, severity: str, message: str) -> None:
@@ -158,4 +159,4 @@ class Out:
             lp_positions=tuple(self.lp_positions), perp_positions=tuple(self.perp_positions),
             prices=tuple(self.prices), earn_rates=tuple(self.earn_rates),
             coverage=tuple(self.coverage), contract_checks=tuple(self.contract_checks),
-            issues=tuple(self.issues))
+            issues=tuple(self.issues), dci_positions=tuple(self.dci_positions))

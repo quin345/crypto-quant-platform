@@ -292,3 +292,15 @@ Corrections found by running the collectors against the Owner's account. Each en
 | Run handling | An import is attached to the newest existing run, so it never becomes the "latest run" that snapshots are built from |
 | Not covered yet | The Internal Txns and BEP-20 Token Txns exports (other headers); they are refused with a clear message until imported by a later change |
 | Display | BscScan prints tiny amounts compactly (`0.0₃1` = 0.0001); parsed exactly |
+
+## Addendum (2026-12-17): Dual Investment positions
+
+The positions page of the Axioma admin app moved here, so personal holdings have one home.
+
+| Item | Detail |
+| --- | --- |
+| Table | `normalized/dci_positions.parquet`: every position read in a run, whatever its status |
+| Dashboard | "Dual Investment" in Trades and transactions: totals per invest coin, then a table with filters for status, type, coins and exercised |
+| Export | `reports/trades_dual_investment.csv` and `.parquet` |
+| Changed from the old page | Totals are per invest coin. The old page added amounts in different coins and labelled the sum USDT |
+| After upgrading | Run `python -m portfolio build` once: the table is rebuilt from the raw responses already stored |

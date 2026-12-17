@@ -596,6 +596,35 @@ def _trades_panel(v: "TradesView") -> str:
     return "".join(parts)
 
 
+def _dual(v: "TradesView") -> str:
+    parts = ["<h3>Dual Investment</h3>"]
+    if not v.dual_total:
+        return "".join(parts) + empty("No Dual Investment positions.")
+    if v.dual_totals:
+        rows = [[t.invest_coin, t.positions, dq(t.invested), dq(t.active), dq(t.settled), dq(t.est_interest),
+                 dq(t.realised_interest), f"{t.exercised} / {t.not_exercised}",
+                 DASH if t.weighted_apr_pct is None else f"{t.weighted_apr_pct:.2f}%"] for t in v.dual_totals]
+        parts.append(table(["Invest coin", "Positions", "Invested", "Active", "Settled", "Est. interest",
+                            "Realised interest", "Exercised / not", "Weighted APR"], rows,
+                           num=[1, 2, 3, 4, 5, 6, 7, 8],
+                           caption="Totals by invest coin (all positions, amounts in that coin)"))
+    yes_no = {True: "yes", False: "no", None: DASH}
+    rows = [[fmt.ts(p.subscribed_ms), p.status, p.option_type or DASH, p.invest_coin, dq(p.amount),
+             p.target_coin or DASH, dq(p.strike_price), DASH if p.apr_pct is None else f"{p.apr_pct:.2f}",
+             DASH if p.duration_days is None else p.duration_days, dq(p.est_interest), yes_no[p.exercised],
+             dq(p.settle_price), DASH if p.settle_amount is None else f"{dq(p.settle_amount)} {p.settle_asset or ''}",
+             dq(p.realised_interest), fmt.ts(p.purchase_end_ms), fmt.ts(p.settle_ms), p.position_id] for p in v.dual]
+    heads = [("Subscribed", "date"), ("Status", "sel"), ("Type", "sel"), ("Invest", "sel"), ("Amount", "n"),
+             ("Target", "sel"), ("Strike", "n"), ("APR %", "n"), ("Days", "n"), ("Est. interest", "n"),
+             ("Exercised", "sel"), ("Settle price", "n"), ("Settled as", ""), ("Realised interest", "n"),
+             ("Purchase end", ""), ("Settles", ""), ("Id", "txt")]
+    parts.append(dtable("dual", v, "Dual Investment positions, active first", heads, rows, v.dual_total))
+    parts.append('<p class="small muted">Estimated interest is amount x APR x days / 365. Realised interest is the '
+                 "settled amount minus the invested amount, for positions paid back in the invest coin. An exercised "
+                 "position is paid in the target coin, so it has no realised interest here.</p>")
+    return "".join(parts)
+
+
 def _transfer_row(t) -> list[object]:
     kind = chip("internal", "accent") if t.kind == "internal" else t.kind.replace("_", " ")
     return [fmt.ts(t.ts_ms), kind, t.asset, t.from_place or DASH, t.to_place or DASH, dq(t.amount_out),
@@ -673,7 +702,7 @@ def _trades(v: "TradesView | None") -> str:
         return section("sec-trades", "Trades and transactions", empty(EMPTY_TRADES_MESSAGE))
     sample = (f'<p class="note warn">{chip("SAMPLE DATA", "warn")} Synthetic ledger rows for illustration.</p>'
               if v.is_sample else "")
-    body = (sample + _completeness(v) + _activity(v) + _trades_panel(v) + _transfers(v) + _costs(v) + _realized(v)
+    body = (sample + _completeness(v) + _activity(v) + _trades_panel(v) + _dual(v) + _transfers(v) + _costs(v) + _realized(v)
             + notes(v.notes))
     return section("sec-trades", "Trades and transactions", body)
 

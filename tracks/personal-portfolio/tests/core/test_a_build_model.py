@@ -136,7 +136,7 @@ def test_build_idempotent_and_snapshot_written_once(tmp_path):
     assert s1.latest_snapshot_complete is True and s1.coverage_errors == 1 and s1.normalize_issues == 1
     assert s1.ledger_rows == 2 and s1.balance_rows == 10
     h1 = table_hashes(paths)
-    assert len(h1) == 10 and (paths.normalized / "coverage.parquet").exists()
+    assert len(h1) == 11 and (paths.normalized / "coverage.parquet").exists()
     snap_file = paths.snapshots / "holdings" / "R1.parquet"
     m = snap_file.stat().st_mtime_ns
     s2 = run_build(cfg, paths, normalizer=norm)
